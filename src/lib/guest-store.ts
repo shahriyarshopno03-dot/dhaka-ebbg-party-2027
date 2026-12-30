@@ -1,0 +1,235 @@
+import { promises as fs } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import type { GuestEntry, LanternWish, PartyRole, PassTier } from './types';
+import { PARTY_ROLES } from './types';
+import {
+  INITIAL_STANDARD_TOTAL,
+  INITIAL_VIP_TOTAL,
+  SEED_GUESTS,
+  SEED_LANTERNS,
+} from './seed-guests';
+
+interface PersistedState {
+  guests: GuestEntry[];
+  vipCount: number;
+  standardCount: number;
+  lanterns: LanternWish[];
+}
+
+const LOCAL_FILE = '/tmp/dhaka-ebbg-2027-state.json';
+const KV_KEY = 'dhaka-ebbg-2027:state:v1';
+const VALID_ROLES = new Set<string>(PARTY_ROLES.map((r) => r.id));
+
+let memoryCache: PersistedState | null = null;
+
+function defaultState(): PersistedState {
+  return {
+    guests: SEED_GUESTS.map((g) => ({ ...g })),
+    vipCount: INITIAL_VIP_TOTAL,
+    standardCount: INITIAL_STANDARD_TOTAL,
+    lanterns: SEED_LANTERNS.map((l) => ({ ...l })),
+  };
+}
+
+function getKvConfig(): { url: string; token: string } | null {
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (url && token) return { url: url.replace(/\/$/, ''), token };
+  return null;
+}
+
+export function getStorageMode(): 'kv' | 'local' {
+  return getKvConfig() ? 'kv' : 'local';
+}
+
+function formatVipCode(num: number): string {
+  return `AIUB-VIP-${String(num).padStart(4, '0')}`;
+}
+
+function formatStandardCode(num: number): string {
+  return `EBBQ-${String(num).padStart(4, '0')}`;
+}
+
+async function readState(): Promise<PersistedState> {
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      const res = await fetch(`${kv.url}/get/${encodeURIComponent(KV_KEY)}`, {
+        headers: { Authorization: `Bearer ${kv.token}` },
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { result?: string | null };
+        if (data.result) {
+          const parsed = JSON.parse(data.result) as PersistedState;
+          if (Array.isArray(parsed.guests)) {
+            memoryCache = parsed;
+            return parsed;
+          }
+        }
+      }
+    } catch {
+      // Gracefully fall back to local cache/file
+    }
+  }
+
+  if (memoryCache) return memoryCache;
+
+  try {
+    const raw = await fs.readFile(LOCAL_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as PersistedState;
+    if (Array.isArray(parsed.guests)) {
+      memoryCache = parsed;
+      return parsed;
+    }
+  } catch {
+    // Seed fresh state on first run
+  }
+
+  const seeded = defaultState();
+  memoryCache = seeded;
+  await writeState(seeded);
+  return seeded;
+}
+
+async function writeState(state: PersistedState): Promise<void> {
+  memoryCache = state;
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      await fetch(`${kv.url}/set/${encodeURIComponent(KV_KEY)}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${kv.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(JSON.stringify(state)),
+      });
+      return;
+    } catch {
+      // Fall back to local file
+    }
+  }
+
+  try {
+    await fs.writeFile(LOCAL_FILE, JSON.stringify(state), 'utf8');
+  } catch {
+    // Read-only filesystem safe: memoryCache still holds latest state
+  }
+}
+
+export async function getGuestsPayload() {
+  const state = await readState();
+  return {
+    guests: state.guests.slice(0, 120),
+    totalCount: state.vipCount + state.standardCount,
+    vipCount: state.vipCount,
+    nextVipCode: formatVipCode(state.vipCount + 1),
+    nextStandardCode: formatStandardCode(state.standardCount + 1),
+    storageMode: getStorageMode(),
+    serverNowUtc: new Date().toISOString(),
+  };
+}
+
+export interface CreateGuestInput {
+  tier: PassTier;
+  name: string;
+  location?: string;
+  department?: string;
+  role?: string;
+  shoutout?: string;
+  isAiubStudent?: boolean;
+}
+
+export async function createGuest(input: CreateGuestInput) {
+  const name = (input.name || '').trim().replace(/\s+/g, ' ').slice(0, 32);
+  if (!name) {
+    throw new Error('Please enter your name.');
+  }
+
+  const tier: PassTier = input.tier === 'aiub-vip' ? 'aiub-vip' : 'standard';
+
+  if (tier === 'aiub-vip' && input.isAiubStudent !== true) {
+    throw new Error('Please confirm the checkbox: Yes, I am an AIUB student.');
+  }
+
+  const locationRaw = (input.location || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  const location = locationRaw || (tier === 'aiub-vip' ? 'AIUB Campus, Kuratoli' : 'Dhaka');
+  const department = (input.department || '').trim().replace(/\s+/g, ' ').slice(0, 28);
+  const shoutout = (input.shoutout || '').trim().replace(/\s+/g, ' ').slice(0, 90);
+  const role: PartyRole = VALID_ROLES.has(input.role || '')
+    ? (input.role as PartyRole)
+    : tier === 'aiub-vip'
+      ? 'Grill Master'
+      : 'Only Here to Eat';
+
+  const state = await readState();
+
+  let passCode: string;
+  if (tier === 'aiub-vip') {
+    state.vipCount += 1;
+    passCode = formatVipCode(state.vipCount);
+  } else {
+    state.standardCount += 1;
+    passCode = formatStandardCode(state.standardCount);
+  }
+
+  const guest: GuestEntry = {
+    id: `guest-${randomUUID().slice(0, 8)}`,
+    passCode,
+    tier,
+    name,
+    location,
+    department: tier === 'aiub-vip' && department ? department : undefined,
+    role,
+    shoutout,
+    cheers: 1,
+    joinedAt: new Date().toISOString(),
+    isAiubStudent: tier === 'aiub-vip' ? true : undefined,
+  };
+
+  state.guests = [guest, ...state.guests].slice(0, 150);
+  await writeState(state);
+
+  return {
+    guest,
+    totalCount: state.vipCount + state.standardCount,
+    vipCount: state.vipCount,
+    nextVipCode: formatVipCode(state.vipCount + 1),
+    nextStandardCode: formatStandardCode(state.standardCount + 1),
+  };
+}
+
+export async function cheerGuest(guestId: string) {
+  const state = await readState();
+  const target = state.guests.find((g) => g.id === guestId);
+  if (!target) return null;
+  target.cheers += 1;
+  await writeState(state);
+  return target;
+}
+
+export async function getLanterns() {
+  const state = await readState();
+  return state.lanterns.slice(0, 24);
+}
+
+export async function addLantern(name: string, wish: string) {
+  const cleanName = (name || '').trim().slice(0, 24) || 'Dhaka Friend';
+  const cleanWish = (wish || '').trim().slice(0, 100);
+  if (!cleanWish) {
+    throw new Error('Write a short 2027 wish first!');
+  }
+  const state = await readState();
+  const colors: LanternWish['color'][] = ['amber', 'ember', 'gold'];
+  const lantern: LanternWish = {
+    id: `lantern-${randomUUID().slice(0, 8)}`,
+    name: cleanName,
+    wish: cleanWish,
+    createdAt: new Date().toISOString(),
+    color: colors[state.lanterns.length % colors.length],
+  };
+  state.lanterns = [lantern, ...state.lanterns].slice(0, 30);
+  await writeState(state);
+  return { lantern, lanterns: state.lanterns.slice(0, 24) };
+}
