@@ -20,7 +20,7 @@ import {
   Palette,
   RefreshCw,
 } from 'lucide-react';
-import { PARTY_PLAYLIST, type PartyTrack } from '@/lib/playlist';
+import { PARTY_PLAYLIST, type PartyTrack, type TrackCategory } from '@/lib/playlist';
 import {
   REACTION_META,
   ROOFTOP_THEMES,
@@ -149,7 +149,7 @@ export function RooftopJukebox({
   const engineModeRef = useRef<'yt' | 'synth'>('yt');
   const synthMoodRef = useRef<DjMood>('festive');
 
-  const [tab, setTab] = useState<'all' | 'hindi' | 'english' | 'synth'>('all');
+  const [tab, setTab] = useState<'all' | TrackCategory | 'synth'>('all');
   const [engineMode, setEngineMode] = useState<'yt' | 'synth'>('yt');
   const [trackIdx, setTrackIdx] = useState(0);
   const [synthMood, setSynthMood] = useState<DjMood>('festive');
@@ -623,7 +623,7 @@ export function RooftopJukebox({
                 </span>
               </div>
               <p className="font-bangla text-xs font-semibold text-gold-light/85">
-                হুক্কা বার থেকে শুরু করে বেস্ট হিন্দি ও ইংলিশ নিউ ইয়ার পার্টি গান — ১ ট্যাপেই চেঞ্জ করো!
+                হুক্কা বার, বাংলা পার্টি, কোক স্টুডিও, পাকিস্তানি, হিন্দি ও ইংলিশ — ২৪টা বেস্ট পার্টি গান!
               </p>
             </div>
           </div>
@@ -1037,21 +1037,39 @@ export function RooftopJukebox({
 
         {/* Playlist Tabs & Selector Grid */}
         <div className="mt-5 border-t border-white/12 pt-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1.5">
+          <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1">
               {(
                 [
-                  { id: 'all', label: '🔥 All Songs (10)' },
-                  { id: 'hindi', label: '🇮🇳 Hindi Party (5)' },
-                  { id: 'english', label: '🌍 English NYE (5)' },
-                  { id: 'synth', label: '🎧 Synth & Sizzle (4)' },
+                  { id: 'all', label: `🔥 All (${PARTY_PLAYLIST.length})` },
+                  {
+                    id: 'bangla',
+                    label: `🇧🇩 Bangla (${PARTY_PLAYLIST.filter((x) => x.category === 'bangla').length})`,
+                  },
+                  {
+                    id: 'coke-studio',
+                    label: `🎤 Coke Studio (${PARTY_PLAYLIST.filter((x) => x.category === 'coke-studio').length})`,
+                  },
+                  {
+                    id: 'hindi',
+                    label: `🇮🇳 Hindi (${PARTY_PLAYLIST.filter((x) => x.category === 'hindi').length})`,
+                  },
+                  {
+                    id: 'pakistani',
+                    label: `🇵🇰 Pakistani (${PARTY_PLAYLIST.filter((x) => x.category === 'pakistani').length})`,
+                  },
+                  {
+                    id: 'english',
+                    label: `🌍 English (${PARTY_PLAYLIST.filter((x) => x.category === 'english').length})`,
+                  },
+                  { id: 'synth', label: `🎧 Synth (${SYNTH_MOODS.length})` },
                 ] as const
               ).map((t) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => setTab(t.id)}
-                  className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
                     tab === t.id
                       ? 'bg-gold text-[#140E02]'
                       : 'border border-white/14 bg-black/30 text-slateMuted hover:text-cream'
@@ -1061,7 +1079,7 @@ export function RooftopJukebox({
                 </button>
               ))}
             </div>
-            <span className="text-[11px] font-semibold text-slateMuted">
+            <span className="shrink-0 text-[11px] font-semibold text-slateMuted">
               Tap any song to switch instantly
             </span>
           </div>
@@ -1091,7 +1109,7 @@ export function RooftopJukebox({
               })}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="guest-scroll grid max-h-[340px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-4">
               {visibleTracks.map(({ track, originalIdx }) => {
                 const isCurrent = engineMode === 'yt' && trackIdx === originalIdx;
                 return (

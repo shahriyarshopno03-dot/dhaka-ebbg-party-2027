@@ -19,6 +19,7 @@ interface HeroSectionProps {
   onStartFireworksShow: () => void;
   onLaunchBomb: () => void;
   onLaunchPotka: () => void;
+  onLaunchFireFalls: () => void;
 }
 
 export function HeroSection({
@@ -35,6 +36,7 @@ export function HeroSection({
   onStartFireworksShow,
   onLaunchBomb,
   onLaunchPotka,
+  onLaunchFireFalls,
 }: HeroSectionProps) {
   const [targetMode, setTargetMode] = useState<'grill' | 'midnight'>('grill');
 
@@ -151,6 +153,13 @@ export function HeroSection({
                   className="inline-flex items-center gap-1 rounded-full border border-amber-300/60 bg-gradient-to-r from-[#B45309] to-[#EA580C] px-3 py-1.5 text-[11px] font-extrabold text-cream shadow-[0_4px_14px_rgba(245,158,11,0.35)] transition hover:brightness-110 active:scale-95"
                 >
                   🧨 <span className="font-bangla">পটকা</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onLaunchFireFalls}
+                  className="inline-flex items-center gap-1 rounded-full border border-yellow-300/70 bg-gradient-to-r from-[#A16207] to-[#EAB308] px-3 py-1.5 text-[11px] font-extrabold text-[#1A1002] shadow-[0_4px_14px_rgba(234,179,8,0.35)] transition hover:brightness-110 active:scale-95"
+                >
+                  ✨ <span className="font-bangla">ঝর্ণা</span>
                 </button>
               </div>
             </div>
@@ -279,34 +288,6 @@ export function HeroSection({
                 <strong className="tabular-nums text-gold-light">{vipCount}</strong> AIUB VIPs
               </span>
             </div>
-
-            {/* Instant 1-tap Jump Pills */}
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 lg:justify-start">
-              <a
-                href="#guests"
-                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/65 bg-black/50 px-3 py-1.5 text-[11px] font-bold text-[#D1FAE5] backdrop-blur-md transition hover:bg-emerald-500/25 active:scale-95"
-              >
-                👥 Live Guests
-              </a>
-              <a
-                href="#chat"
-                className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/65 bg-black/50 px-3 py-1.5 text-[11px] font-bold text-[#CFFAFE] backdrop-blur-md transition hover:bg-cyan-500/25 active:scale-95"
-              >
-                💬 Live Chat
-              </a>
-              <a
-                href="#feast"
-                className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/65 bg-black/50 px-3 py-1.5 text-[11px] font-bold text-[#FEF3C7] backdrop-blur-md transition hover:bg-amber-500/25 active:scale-95"
-              >
-                🍽️ BBQ Plate &amp; Feast
-              </a>
-              <a
-                href="#music"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#F472B6]/70 bg-black/50 px-3 py-1.5 text-[11px] font-bold text-[#FCE7F3] backdrop-blur-md transition hover:bg-[#EC4899]/25 active:scale-95"
-              >
-                🎶 Hookah Bar
-              </a>
-            </div>
           </div>
 
           {/* Right Desktop Mascot Canvas */}
@@ -348,6 +329,13 @@ export function HeroSection({
                 className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/65 bg-gradient-to-r from-[#B45309] to-[#EA580C] px-4 py-2 text-xs font-extrabold text-cream shadow-[0_6px_18px_rgba(245,158,11,0.32)] transition hover:brightness-110 active:scale-95"
               >
                 🧨 Lodi Potka <span className="font-bangla text-amber-100">(পটকা)</span>
+              </button>
+              <button
+                type="button"
+                onClick={onLaunchFireFalls}
+                className="inline-flex items-center gap-1.5 rounded-full border border-yellow-300/75 bg-gradient-to-r from-[#A16207] to-[#EAB308] px-4 py-2 text-xs font-extrabold text-[#1A1002] shadow-[0_6px_18px_rgba(234,179,8,0.32)] transition hover:brightness-110 active:scale-95"
+              >
+                ✨ Fire Falls <span className="font-bangla text-[#2B1902]">(ঝর্ণা)</span>
               </button>
               <button
                 type="button"

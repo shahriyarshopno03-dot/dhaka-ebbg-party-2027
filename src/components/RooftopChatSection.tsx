@@ -23,6 +23,7 @@ import {
   type ChatMessage,
   type ChatReactKey,
   type ChatReplyRef,
+  type ChatStickerCategory,
   type ChatStickerId,
   type GuestEntry,
 } from '@/lib/types';
@@ -45,6 +46,7 @@ interface RooftopChatSectionProps {
   onReactMessage: (id: string, emojiKey: ChatReactKey) => void;
   onOpenJoinStandard: () => void;
   onOpenJoinVip: () => void;
+  onJumpToGuests?: () => void;
 }
 
 type ChatFilterMode = 'all' | 'vip' | 'stickers';
@@ -130,11 +132,13 @@ export function RooftopChatSection({
   onReactMessage,
   onOpenJoinStandard,
   onOpenJoinVip,
+  onJumpToGuests,
 }: RooftopChatSectionProps) {
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<ChatFilterMode>('all');
   const [drawer, setDrawer] = useState<'none' | 'emoji' | 'sticker'>('none');
   const [emojiCat, setEmojiCat] = useState('party');
+  const [stickerCat, setStickerCat] = useState<'all' | ChatStickerCategory>('all');
   const [replyTo, setReplyTo] = useState<ChatReplyRef | null>(null);
   const [activeReactPicker, setActiveReactPicker] = useState<string | null>(null);
   const [heartPopId, setHeartPopId] = useState<string | null>(null);
@@ -378,6 +382,14 @@ export function RooftopChatSection({
               </button>
             );
           })}
+        </div>
+
+        {/* Pinned Host Rooftop Banner */}
+        <div className="flex items-center gap-2 border-b border-gold/20 bg-gradient-to-r from-amber-500/[0.12] via-ember/[0.08] to-gold/[0.12] px-4 py-1.5 text-[11px] sm:px-6">
+          <span className="shrink-0 font-black uppercase tracking-wider text-gold">📌 Pinned:</span>
+          <span className="truncate font-bangla font-semibold text-amber-100/95">
+            11:00 PM Grilling LIVE 🔥 • 12:00 AM Magic Door &amp; Worldwide 4K Fireworks TV 🎆 • A–Z প্লেয়ার গেম খেলো উপরে!
+          </span>
         </div>
 
         {/* Live Message Stream */}
@@ -682,13 +694,13 @@ export function RooftopChatSection({
                 </div>
               )}
 
-              {/* Popover Drawer: 12-Card 31st Night Dhaka Sticker Pack */}
+              {/* Popover Drawer: 24-Card 31st Night Dhaka Sticker Pack with Categories */}
               {drawer === 'sticker' && (
                 <div className="rounded-2xl border border-ember/40 bg-[#0C1225]/95 p-3 shadow-2xl">
-                  <div className="mb-2 flex items-center justify-between">
+                  <div className="mb-2 flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-bangla text-xs font-bold text-gold-light">
                       <Sparkles className="h-3.5 w-3.5 text-ember" />
-                      ১২টা ৩১স্ট নাইট স্টিকার — ট্যাপ করলেই সেন্ড!
+                      ২৪টা ৩১স্ট নাইট স্টিকার — ট্যাপ করলেই সেন্ড!
                     </span>
                     <button
                       type="button"
@@ -698,8 +710,32 @@ export function RooftopChatSection({
                       <X className="h-4 w-4" />
                     </button>
                   </div>
-                  <div className="guest-scroll grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-4">
-                    {CHAT_STICKERS.map((st) => (
+                  <div className="no-scrollbar mb-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    {(
+                      [
+                        { id: 'all', label: `All (${CHAT_STICKERS.length})` },
+                        { id: 'party', label: '🔥 Party' },
+                        { id: 'bbq', label: '🍗 BBQ' },
+                        { id: 'adda', label: '😂 Adda' },
+                        { id: 'vip', label: '👑 2027' },
+                      ] as const
+                    ).map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setStickerCat(cat.id)}
+                        className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                          stickerCat === cat.id
+                            ? 'bg-ember text-[#140B04]'
+                            : 'border border-white/12 bg-white/[0.05] text-cream/80 hover:border-gold/50'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="guest-scroll grid max-h-[280px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-4">
+                    {CHAT_STICKERS.filter((s) => stickerCat === 'all' || s.category === stickerCat).map((st) => (
                       <button
                         key={st.id}
                         type="button"
@@ -778,11 +814,20 @@ export function RooftopChatSection({
             <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-gold/35 bg-gradient-to-r from-ember/15 via-black/30 to-gold/15 p-4 text-center sm:flex-row sm:text-left">
               <div>
                 <p className="text-sm font-extrabold text-cream">
-                  Want to chat, drop 90+ emojis &amp; send 12 stickers?
+                  Want to chat, drop 90+ emojis &amp; send 24 stickers?
                 </p>
                 <p className="font-bangla text-xs text-gold-light/90">
                   ফ্রি পাস নিয়ে ৫ সেকেন্ডেই লাইভ আড্ডায় জয়েন করো! আগে পাস নিয়ে থাকলে{' '}
-                  <a href="#guests" className="font-bold text-gold underline hover:text-cream">
+                  <a
+                    href="#guests"
+                    onClick={(e) => {
+                      if (onJumpToGuests) {
+                        e.preventDefault();
+                        onJumpToGuests();
+                      }
+                    }}
+                    className="font-bold text-gold underline hover:text-cream"
+                  >
                     উপরের Guest List থেকে Sync করো
                   </a>
                   ।

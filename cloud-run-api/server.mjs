@@ -51,6 +51,18 @@ const VALID_CHAT_STICKERS = new Set([
   'ammu-call',
   'dhaka-king',
   'bhalo-thako',
+  'coke-studio',
+  'chhad-adda',
+  'fire-falls',
+  'kacchi-koi',
+  'selfie-time',
+  'dj-bass',
+  'best-squad',
+  'zero-backlog',
+  'chilled-mojo',
+  'naga-alert',
+  'cheers-2027',
+  'shobai-asho',
 ]);
 const VALID_CHAT_REACTS = new Set(['fire', 'laugh', 'heart', 'chicken', 'boom']);
 
@@ -1014,6 +1026,278 @@ const server = http.createServer(async (req, res) => {
       }
       const snap = await ref.get();
       return send(res, 200, buildFeastPayload(snap.exists ? snap.data() : {}));
+    }
+
+    // ---- LIVE WEBRTC VOICE CALL SIGNALING ----
+    const PEER_TTL_MS = 28000;
+
+    async function loadActiveCallPeers() {
+      const now = Date.now();
+      const snap = await db.collection('call_peers').limit(30).get();
+      const peers = [];
+      const expiredRefs = [];
+      for (const d of snap.docs) {
+        const data = d.data() || {};
+        if (now - Number(data.lastSeenMs || 0) > PEER_TTL_MS) {
+          expiredRefs.push(d.ref);
+          continue;
+        }
+        peers.push({
+          peerId: data.peerId || d.id,
+          name: data.name || 'Guest',
+          tier: data.tier === 'aiub-vip' ? 'aiub-vip' : 'standard',
+          role: data.role || 'Only Here to Eat',
+          passCode: data.passCode || '',
+          muted: Boolean(data.muted),
+          handRaised: Boolean(data.handRaised),
+          reaction: data.reaction || '',
+          reactionAtMs: Number(data.reactionAtMs || 0),
+          joinedAtMs: Number(data.joinedAtMs || now),
+        });
+      }
+      if (expiredRefs.length > 0) {
+        const batch = db.batch();
+        for (const r of expiredRefs) batch.delete(r);
+        batch.commit().catch(() => {});
+      }
+      peers.sort((a, b) => a.joinedAtMs - b.joinedAtMs);
+      return peers;
+    }
+
+    if (path === '/call/peers' && req.method === 'GET') {
+      const peers = await loadActiveCallPeers();
+      return send(res, 200, { peers, count: peers.length });
+    }
+
+    if (path === '/call/join' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const peerId = safeId(body.peerId);
+      if (!peerId) return send(res, 400, { error: 'Missing peerId.' });
+      const now = Date.now();
+      const peer = {
+        peerId,
+        name: String(body.name || 'Guest').trim().replace(/\s+/g, ' ').slice(0, 32),
+        tier: body.tier === 'aiub-vip' ? 'aiub-vip' : 'standard',
+        role: VALID_ROLES.has(body.role) ? body.role : 'Only Here to Eat',
+        passCode: String(body.passCode || '').trim().slice(0, 24),
+        muted: Boolean(body.muted),
+        handRaised: false,
+        reaction: '',
+        reactionAtMs: 0,
+        joinedAtMs: now,
+        lastSeenMs: now,
+      };
+      await db.collection('call_peers').doc(peerId).set(peer);
+      const peers = await loadActiveCallPeers();
+      return send(res, 200, { peer, peers });
+    }
+
+    if (path === '/call/heartbeat' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const peerId = safeId(body.peerId);
+      if (!peerId) return send(res, 400, { error: 'Missing peerId.' });
+      const now = Date.now();
+      const patch = { lastSeenMs: now };
+      if (typeof body.muted === 'boolean') patch.muted = body.muted;
+      if (typeof body.handRaised === 'boolean') patch.handRaised = body.handRaised;
+      if (body.reaction && typeof body.reaction === 'string') {
+        patch.reaction = body.reaction.slice(0, 8);
+        patch.reactionAtMs = now;
+      }
+      await db.collection('call_peers').doc(peerId).set(patch, { merge: true });
+
+      const [peers, sigSnap] = await Promise.all([
+        loadActiveCallPeers(),
+        db.collection('call_signals').where('toPeerId', '==', peerId).limit(40).get(),
+      ]);
+
+      const signals = [];
+      if (!sigSnap.empty) {
+        const batch = db.batch();
+        for (const d of sigSnap.docs) {
+          const data = d.data() || {};
+          signals.push({
+            id: d.id,
+            fromPeerId: data.fromPeerId,
+            toPeerId: data.toPeerId,
+            type: data.type,
+            payload: data.payload,
+            createdAtMs: Number(data.createdAtMs || 0),
+          });
+          batch.delete(d.ref);
+        }
+        await batch.commit().catch(() => {});
+        signals.sort((a, b) => a.createdAtMs - b.createdAtMs);
+      }
+
+      return send(res, 200, { peers, signals });
+    }
+
+    if (path === '/call/signal' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const fromPeerId = safeId(body.fromPeerId);
+      const toPeerId = safeId(body.toPeerId);
+      const type = String(body.type || '').trim();
+      if (!fromPeerId || !toPeerId || !['offer', 'answer', 'ice'].includes(type)) {
+        return send(res, 400, { error: 'Invalid signal.' });
+      }
+      const sigId = `sig-${crypto.randomUUID().slice(0, 12)}`;
+      await db.collection('call_signals').doc(sigId).set({
+        fromPeerId,
+        toPeerId,
+        type,
+        payload: body.payload ?? null,
+        createdAtMs: Date.now(),
+      });
+      return send(res, 201, { ok: true, id: sigId });
+    }
+
+    if (path === '/call/leave' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const peerId = safeId(body.peerId);
+      if (peerId) {
+        await db.collection('call_peers').doc(peerId).delete().catch(() => {});
+        const leftSigs = await db.collection('call_signals').where('toPeerId', '==', peerId).limit(30).get();
+        if (!leftSigs.empty) {
+          const batch = db.batch();
+          for (const d of leftSigs.docs) batch.delete(d.ref);
+          await batch.commit().catch(() => {});
+        }
+      }
+      return send(res, 200, { ok: true });
+    }
+
+    // ---- LIVE SYNCED A–Z PLAYER NAME GUESS & PARTY GAME ----
+    const DEFAULT_GAME = {
+      mode: 'idle',
+      roundId: '',
+      letter: 'D',
+      category: 'both',
+      askedBy: 'Swapnil',
+      targetName: 'Everyone on Call',
+      promptText: '',
+      startedAtMs: 0,
+      revealed: false,
+      winnerName: '',
+      winningGuess: '',
+      guesses: [],
+      scores: { Swapnil: 10 },
+    };
+
+    if (path === '/game' && req.method === 'GET') {
+      const snap = await db.collection('meta').doc('live_game').get();
+      const state = snap.exists ? { ...DEFAULT_GAME, ...(snap.data() || {}) } : DEFAULT_GAME;
+      return send(res, 200, { game: state, serverNowMs: Date.now() });
+    }
+
+    if (path === '/game' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const action = String(body.action || '').trim();
+      const ref = db.collection('meta').doc('live_game');
+
+      const result = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const cur = snap.exists ? { ...DEFAULT_GAME, ...(snap.data() || {}) } : { ...DEFAULT_GAME };
+        const scores = { ...(cur.scores || {}) };
+
+        if (action === 'start') {
+          const rawLetter = String(body.letter || 'D').toUpperCase().replace(/[^A-Z]/g, '');
+          const letter = rawLetter.slice(0, 1) || 'D';
+          const category = ['cricket', 'football', 'both'].includes(body.category)
+            ? body.category
+            : 'both';
+          const next = {
+            mode: 'az',
+            roundId: `r-${Date.now().toString(36)}`,
+            letter,
+            category,
+            askedBy: String(body.askedBy || 'Host').trim().slice(0, 28),
+            targetName: String(body.targetName || 'Everyone on Call').trim().slice(0, 28),
+            promptText: '',
+            startedAtMs: Date.now(),
+            revealed: false,
+            winnerName: '',
+            winningGuess: '',
+            guesses: [],
+            scores,
+          };
+          tx.set(ref, next);
+          return next;
+        }
+
+        if (action === 'prompt') {
+          const next = {
+            ...cur,
+            mode: 'prompt',
+            roundId: `p-${Date.now().toString(36)}`,
+            askedBy: String(body.askedBy || 'Host').trim().slice(0, 28),
+            targetName: String(body.targetName || 'Everyone on Call').trim().slice(0, 28),
+            promptText: String(body.promptText || '').trim().slice(0, 180),
+            startedAtMs: Date.now(),
+            revealed: false,
+            winnerName: '',
+            winningGuess: '',
+            guesses: [],
+            scores,
+          };
+          tx.set(ref, next);
+          return next;
+        }
+
+        if (action === 'guess') {
+          const name = String(body.name || 'Guest').trim().slice(0, 28);
+          const text = String(body.text || '').trim().slice(0, 48);
+          if (!text) return cur;
+          const isCorrect = Boolean(body.isCorrect);
+          const guess = {
+            id: `g-${crypto.randomUUID().slice(0, 8)}`,
+            name,
+            text,
+            isCorrect,
+            createdAt: new Date().toISOString(),
+          };
+          const guesses = [...(Array.isArray(cur.guesses) ? cur.guesses : []), guess].slice(-15);
+          let winnerName = cur.winnerName || '';
+          let winningGuess = cur.winningGuess || '';
+          let revealed = Boolean(cur.revealed);
+          if (isCorrect && !winnerName) {
+            winnerName = name;
+            winningGuess = text;
+            revealed = true;
+            scores[name] = Number(scores[name] || 0) + 10;
+          }
+          const next = { ...cur, guesses, winnerName, winningGuess, revealed, scores };
+          tx.set(ref, next);
+          return next;
+        }
+
+        if (action === 'award') {
+          const winnerName = String(body.winnerName || '').trim().slice(0, 28);
+          const winningGuess = String(body.winningGuess || '').trim().slice(0, 48);
+          if (winnerName) {
+            scores[winnerName] = Number(scores[winnerName] || 0) + 10;
+          }
+          const next = {
+            ...cur,
+            winnerName: winnerName || cur.winnerName,
+            winningGuess: winningGuess || cur.winningGuess,
+            revealed: true,
+            scores,
+          };
+          tx.set(ref, next);
+          return next;
+        }
+
+        if (action === 'reveal') {
+          const next = { ...cur, revealed: true };
+          tx.set(ref, next);
+          return next;
+        }
+
+        return cur;
+      });
+
+      return send(res, 200, { game: result, serverNowMs: Date.now() });
     }
 
     return send(res, 404, { error: 'Not found' });

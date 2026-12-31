@@ -8,6 +8,7 @@ export interface FireworksSkyHandle {
   launchTextFirework: (word: string) => void;
   launchChocolateBomb: () => void;
   launchChainCrackers: () => void;
+  launchFireFalls: (durationMs?: number) => void;
   startMidnightShow: (durationMs?: number) => void;
   stopShow: () => void;
 }
@@ -116,10 +117,19 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
     const embersRef = useRef<Ember[]>([]);
     const showTimerRef = useRef<number | null>(null);
     const showStopRef = useRef<number | null>(null);
+    const fireFallsUntilRef = useRef<number>(0);
+    const rafIdRef = useRef<number>(0);
+    const runningRef = useRef<boolean>(false);
+    const startLoopRef = useRef<(() => void) | null>(null);
     const sparklerRef = useRef(sparklerMode);
+
+    const ensureRunning = () => {
+      startLoopRef.current?.();
+    };
 
     useEffect(() => {
       sparklerRef.current = sparklerMode;
+      if (sparklerMode) ensureRunning();
     }, [sparklerMode]);
 
     const addSmokePuff = (x: number, y: number, count = 4, big = false) => {
@@ -441,6 +451,12 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
       explode(w * 0.86, centerY - 24, PALETTES[1], 'ring', 36, false);
     };
 
+    const launchFireFalls = (durationMs = 4500) => {
+      fireFallsUntilRef.current = Math.max(fireFallsUntilRef.current, performance.now() + durationMs);
+      audioEngine.playFireFallsSound(durationMs);
+      ensureRunning();
+    };
+
     const stopShow = () => {
       if (showTimerRef.current) {
         window.clearInterval(showTimerRef.current);
@@ -456,6 +472,7 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
     const startMidnightShow = (durationMs = 20000) => {
       stopShow();
       onShowChange?.(true);
+      launchFireFalls(4200);
       const launchSalvo = () => {
         const bursts = 2 + Math.floor(Math.random() * 2);
         for (let i = 0; i < bursts; i++) {
@@ -466,11 +483,12 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
           const h = window.innerHeight;
           const palette = PALETTES[Math.floor(Math.random() * PALETTES.length)];
           const style = SHELL_STYLES[Math.floor(Math.random() * SHELL_STYLES.length)];
-          explode(w * (0.14 + Math.random() * 0.72), h * (0.14 + Math.random() * 0.34), palette, style, 56, true);
+          explode(w * (0.14 + Math.random() * 0.72), h * (0.14 + Math.random() * 0.34), palette, style, 52, true);
         }
+        ensureRunning();
       };
       launchSalvo();
-      showTimerRef.current = window.setInterval(launchSalvo, 880);
+      showTimerRef.current = window.setInterval(launchSalvo, 920);
       showStopRef.current = window.setTimeout(() => {
         stopShow();
       }, durationMs);
@@ -480,11 +498,22 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
       launchAt: (clientX: number, clientY: number) => {
         const palette = PALETTES[Math.floor(Math.random() * PALETTES.length)];
         const style = SHELL_STYLES[Math.floor(Math.random() * SHELL_STYLES.length)];
-        explode(clientX, clientY, palette, style, 64, true);
+        explode(clientX, clientY, palette, style, 60, true);
+        ensureRunning();
       },
-      launchTextFirework,
-      launchChocolateBomb,
-      launchChainCrackers,
+      launchTextFirework: (word: string) => {
+        launchTextFirework(word);
+        ensureRunning();
+      },
+      launchChocolateBomb: () => {
+        launchChocolateBomb();
+        ensureRunning();
+      },
+      launchChainCrackers: () => {
+        launchChainCrackers();
+        ensureRunning();
+      },
+      launchFireFalls,
       startMidnightShow,
       stopShow,
     }));
@@ -495,8 +524,10 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
+      const isMobile = () => window.innerWidth < 768;
+
       const resize = () => {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.min(window.devicePixelRatio || 1, isMobile() ? 1.5 : 2);
         canvas.width = window.innerWidth * dpr;
         canvas.height = window.innerHeight * dpr;
         canvas.style.width = `${window.innerWidth}px`;
@@ -506,59 +537,49 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
       resize();
       window.addEventListener('resize', resize);
 
-      embersRef.current = Array.from({ length: 26 }, () => ({
+      embersRef.current = Array.from({ length: isMobile() ? 8 : 16 }, () => ({
         x: Math.random() * window.innerWidth,
         y: Math.random() * window.innerHeight,
-        vy: 0.25 + Math.random() * 0.55,
-        vx: (Math.random() - 0.5) * 0.28,
-        size: 1.2 + Math.random() * 2,
-        alpha: 0.16 + Math.random() * 0.42,
+        vy: 0.35 + Math.random() * 0.55,
+        vx: (Math.random() - 0.5) * 0.25,
+        size: 1.2 + Math.random() * 1.8,
+        alpha: 0.2 + Math.random() * 0.35,
         phase: Math.random() * Math.PI * 2,
       }));
 
-      const onPointerDown = (e: PointerEvent) => {
-        const target = e.target as HTMLElement | null;
-        if (!target) return;
-        const interactive = target.closest(
-          'button, a, input, textarea, select, label, [role="dialog"], [data-no-firework="true"]'
-        );
-        if (interactive) return;
-        const palette = PALETTES[Math.floor(Math.random() * PALETTES.length)];
-        const style = SHELL_STYLES[Math.floor(Math.random() * SHELL_STYLES.length)];
-        explode(e.clientX, e.clientY, palette, style, 60, true);
-      };
-      window.addEventListener('pointerdown', onPointerDown);
+      let lastFireFallsTick = 0;
 
-      const onPointerMove = (e: PointerEvent) => {
-        if (!sparklerRef.current) return;
-        const colors = ['#FFF9E8', '#FFCA62', '#FF9442', '#FFE8A3'];
-        for (let i = 0; i < 4; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const speed = 0.6 + Math.random() * 2.5;
-          particlesRef.current.push({
-            x: e.clientX + (Math.random() - 0.5) * 4,
-            y: e.clientY + (Math.random() - 0.5) * 4,
-            prevX: e.clientX,
-            prevY: e.clientY,
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed - 0.4,
-            alpha: 1,
-            decay: 0.03 + Math.random() * 0.025,
-            color: colors[Math.floor(Math.random() * colors.length)],
-            size: 1.5 + Math.random() * 2.4,
-            gravity: 0.045,
-            drag: 0.96,
-            trail: true,
-          });
-        }
-      };
-      window.addEventListener('pointermove', onPointerMove, { passive: true });
-
-      let rafId = 0;
       const tick = (now: number) => {
         const w = window.innerWidth;
         const h = window.innerHeight;
+        const maxParticles = isMobile() ? 300 : 650;
         ctx.clearRect(0, 0, w, h);
+
+        // Emit molten-gold Fire Falls curtain particles from top sky bar
+        if (now < fireFallsUntilRef.current && now - lastFireFallsTick > 42) {
+          lastFireFallsTick = now;
+          const streams = isMobile() ? 12 : 24;
+          for (let i = 0; i < streams; i++) {
+            const bx = ((i + 0.5) / streams) * w + (Math.random() - 0.5) * 26;
+            const sway = Math.sin(now * 0.004 + i * 0.5) * 0.65;
+            particlesRef.current.push({
+              x: bx,
+              y: -4 + Math.random() * 18,
+              prevX: bx,
+              prevY: -8,
+              vx: sway + (Math.random() - 0.5) * 0.5,
+              vy: 2.2 + Math.random() * 4.4,
+              alpha: 0.96,
+              decay: 0.008 + Math.random() * 0.008,
+              color: ['#FFFDF0', '#FDE68A', '#FFCA62', '#F59E0B', '#FF8C42'][Math.floor(Math.random() * 5)],
+              size: 1.6 + Math.random() * 2.1,
+              gravity: 0.095,
+              drag: 0.985,
+              trail: true,
+              strobe: i % 3 === 0,
+            });
+          }
+        }
 
         // Brief realistic sky illumination flash
         if (flashRef.current.alpha > 0.008) {
@@ -568,21 +589,8 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
           ctx.fillRect(0, 0, w, h);
           ctx.restore();
           flashRef.current.alpha *= 0.87;
-        }
-
-        // Ambient rooftop embers
-        for (const em of embersRef.current) {
-          em.phase += 0.025;
-          em.y -= em.vy;
-          em.x += em.vx + Math.sin(em.phase) * 0.22;
-          if (em.y < -12) {
-            em.y = h + 12;
-            em.x = Math.random() * w;
-          }
-          ctx.beginPath();
-          ctx.arc(em.x, em.y, em.size, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(255, ${130 + Math.floor(Math.sin(em.phase) * 35)}, 52, ${em.alpha})`;
-          ctx.fill();
+        } else {
+          flashRef.current.alpha = 0;
         }
 
         // Rising smoke puffs
@@ -608,13 +616,12 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
             detonateChocolateBomb(f.x, f.y);
             return false;
           }
-          // Glowing red/gold pulsing bomb body + fuse sparks
           ctx.save();
           ctx.beginPath();
           ctx.arc(f.x, f.y, 9 + Math.sin(now * 0.08) * 3, 0, Math.PI * 2);
           ctx.fillStyle = '#FF5E28';
           ctx.shadowColor = '#FFCA62';
-          ctx.shadowBlur = 18;
+          ctx.shadowBlur = 16;
           ctx.fill();
           ctx.restore();
           for (let i = 0; i < 3; i++) {
@@ -677,13 +684,18 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
           ctx.fillStyle = '#FFFDF5';
           ctx.fill();
           if (r.y <= r.targetY || r.vy >= -0.8) {
-            explode(r.x, r.y, r.palette, r.style, 68, true);
+            explode(r.x, r.y, r.palette, r.style, isMobile() ? 48 : 64, true);
             return false;
           }
           return true;
         });
 
-        // Firework & bomb particles with optional motion trails and strobe crackle
+        // Cap total particles cleanly for buttery mobile 60fps
+        if (particlesRef.current.length > maxParticles) {
+          particlesRef.current.splice(0, particlesRef.current.length - maxParticles);
+        }
+
+        // Firework, Fire Falls & bomb particles
         particlesRef.current = particlesRef.current.filter((p) => {
           p.prevX = p.x;
           p.prevY = p.y;
@@ -692,7 +704,7 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
           p.vy += p.gravity;
           p.vx *= p.drag;
           p.alpha -= p.decay;
-          if (p.alpha <= 0.02) return false;
+          if (p.alpha <= 0.02 || p.y > h + 40) return false;
 
           const flicker = p.strobe && Math.random() > 0.6 ? 0.35 : 1;
           ctx.globalAlpha = Math.max(0, p.alpha * flicker);
@@ -715,12 +727,77 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
           return true;
         });
 
-        rafId = window.requestAnimationFrame(tick);
+        // Pause RAF loop cleanly when sky is completely idle = 0% idle CPU/GPU!
+        const hasWork =
+          particlesRef.current.length > 0 ||
+          rocketsRef.current.length > 0 ||
+          shockwavesRef.current.length > 0 ||
+          smokeRef.current.length > 0 ||
+          fusesRef.current.length > 0 ||
+          flashRef.current.alpha > 0.008 ||
+          now < fireFallsUntilRef.current ||
+          showTimerRef.current !== null ||
+          sparklerRef.current;
+
+        if (hasWork) {
+          rafIdRef.current = window.requestAnimationFrame(tick);
+        } else {
+          runningRef.current = false;
+          ctx.clearRect(0, 0, w, h);
+        }
       };
-      rafId = window.requestAnimationFrame(tick);
+
+      const startLoop = () => {
+        if (runningRef.current) return;
+        runningRef.current = true;
+        rafIdRef.current = window.requestAnimationFrame(tick);
+      };
+      startLoopRef.current = startLoop;
+
+      const onPointerDown = (e: PointerEvent) => {
+        const target = e.target as HTMLElement | null;
+        if (!target) return;
+        const interactive = target.closest(
+          'button, a, input, textarea, select, label, [role="dialog"], [data-no-firework="true"]'
+        );
+        if (interactive) return;
+        const palette = PALETTES[Math.floor(Math.random() * PALETTES.length)];
+        const style = SHELL_STYLES[Math.floor(Math.random() * SHELL_STYLES.length)];
+        explode(e.clientX, e.clientY, palette, style, isMobile() ? 46 : 60, true);
+        startLoop();
+      };
+      window.addEventListener('pointerdown', onPointerDown);
+
+      const onPointerMove = (e: PointerEvent) => {
+        if (!sparklerRef.current) return;
+        const colors = ['#FFF9E8', '#FFCA62', '#FF9442', '#FFE8A3'];
+        for (let i = 0; i < (isMobile() ? 2 : 4); i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 0.6 + Math.random() * 2.5;
+          particlesRef.current.push({
+            x: e.clientX + (Math.random() - 0.5) * 4,
+            y: e.clientY + (Math.random() - 0.5) * 4,
+            prevX: e.clientX,
+            prevY: e.clientY,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 0.4,
+            alpha: 1,
+            decay: 0.03 + Math.random() * 0.025,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            size: 1.5 + Math.random() * 2.2,
+            gravity: 0.045,
+            drag: 0.96,
+            trail: true,
+          });
+        }
+        startLoop();
+      };
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
 
       return () => {
-        window.cancelAnimationFrame(rafId);
+        runningRef.current = false;
+        startLoopRef.current = null;
+        window.cancelAnimationFrame(rafIdRef.current);
         window.removeEventListener('resize', resize);
         window.removeEventListener('pointerdown', onPointerDown);
         window.removeEventListener('pointermove', onPointerMove);

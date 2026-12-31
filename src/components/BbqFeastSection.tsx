@@ -62,6 +62,48 @@ export function BbqFeastSection({
     spiceLevel: 4,
   });
   const [plateName, setPlateName] = useState('');
+  const [platterView, setPlatterView] = useState<'photo' | 'thali'>('photo');
+  const [thaliStyle, setThaliStyle] = useState<'brass' | 'matir' | 'neon'>('brass');
+  const [serveStep, setServeStep] = useState<0 | 1 | 2 | 3>(0);
+  const [serveBusy, setServeBusy] = useState(false);
+
+  const handleServeSequence = () => {
+    if (serveBusy) return;
+    setServeBusy(true);
+    setPlatterView('photo');
+    setServeStep(1);
+    audioEngine.playFanWhoosh();
+    setLastReaction('🔥 ধাপ ১/৩: কয়লার আগুনে তাজা চিকেন গ্রিল হচ্ছে...');
+    window.setTimeout(() => {
+      setServeStep(2);
+      audioEngine.playGlazeBrush();
+      setLastReaction('🌶️ ধাপ ২/৩: স্পেশাল নাগা-বাটার গ্লেজ ব্রাশ করা হচ্ছে...');
+    }, 950);
+    window.setTimeout(() => {
+      setServeStep(3);
+      audioEngine.playFlipSizzle();
+      setLastReaction('🍽️ ধাপ ৩/৩: ধোঁয়া ওঠা প্লেট সার্ভড! বিসমিল্লাহ বলে শুরু করো! 😋');
+      spawnPop('🍽️', 'HOT & FRESH!');
+    }, 1900);
+    window.setTimeout(() => {
+      setServeStep(0);
+      setServeBusy(false);
+    }, 3400);
+  };
+
+  const photoSrc =
+    serveStep === 1
+      ? '/images/stage-grilling.png'
+      : serveStep === 2
+        ? '/images/stage-glazing.png'
+        : '/images/stage-served.png';
+
+  const thaliColors =
+    thaliStyle === 'matir'
+      ? { rim1: '#B45309', rim2: '#7C2D12', rim3: '#9A3412', rim4: '#451A03', plate1: '#5C3A21', plate2: '#3B2314', plate3: '#26150A' }
+      : thaliStyle === 'neon'
+        ? { rim1: '#22D3EE', rim2: '#A855F7', rim3: '#EC4899', rim4: '#3B82F6', plate1: '#171530', plate2: '#0E0D20', plate3: '#070612' }
+        : { rim1: '#FCEAB0', rim2: '#D4A24C', rim3: '#FFF0C4', rim4: '#A6741C', plate1: '#262938', plate2: '#141824', plate3: '#0C0F1A' };
 
   const totalMyItems = Object.values(eatenTray).reduce((sum, n) => sum + (n || 0), 0);
   const isFull = belly >= 100;
@@ -334,7 +376,129 @@ export function BbqFeastSection({
                 <span className="font-bangla text-sm font-bold text-gold-light">(সাজিয়ে নাও!)</span>
               </h3>
 
-              {/* Interactive Overhead Royal Brass-Rim Dhaka BBQ Plate (Thali) */}
+              {/* View Mode Switcher: Real Platter Photo vs Custom Thali Art */}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex rounded-full border border-white/15 bg-black/40 p-0.5 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setPlatterView('photo')}
+                    className={`rounded-full px-3 py-1 transition ${
+                      platterView === 'photo'
+                        ? 'bg-gold text-[#140E02]'
+                        : 'text-slateMuted hover:text-cream'
+                    }`}
+                  >
+                    📸 Real Platter View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPlatterView('thali')}
+                    className={`rounded-full px-3 py-1 transition ${
+                      platterView === 'thali'
+                        ? 'bg-gold text-[#140E02]'
+                        : 'text-slateMuted hover:text-cream'
+                    }`}
+                  >
+                    🎨 Custom Thali Art
+                  </button>
+                </div>
+
+                {platterView === 'photo' ? (
+                  <button
+                    type="button"
+                    disabled={serveBusy}
+                    onClick={handleServeSequence}
+                    className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-ember to-amber-500 px-3 py-1 text-[11px] font-black text-[#1A0D02] shadow transition hover:brightness-110 active:scale-95 disabled:opacity-70"
+                  >
+                    🔥 {serveBusy ? `Serving (${serveStep}/3)...` : 'Serve Fresh Off Grill!'}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        { id: 'brass', label: 'Royal Brass' },
+                        { id: 'matir', label: 'Matir Thala' },
+                        { id: 'neon', label: 'Neon VIP' },
+                      ] as const
+                    ).map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setThaliStyle(s.id)}
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold transition ${
+                          thaliStyle === s.id
+                            ? 'border-gold bg-gold/25 text-gold-light'
+                            : 'border-white/12 bg-black/30 text-slateMuted hover:text-cream'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Photorealistic Live Serving Theater OR Interactive 3-Style Thali SVG */}
+              {platterView === 'photo' ? (
+                <div className="relative mx-auto mt-3 overflow-hidden rounded-2xl border border-gold/40 bg-black shadow-[0_18px_36px_rgba(0,0,0,0.6)]">
+                  <img
+                    src={photoSrc}
+                    alt="Hot photorealistic Dhaka BBQ platter served fresh off the charcoal grill"
+                    className={`aspect-[16/11] w-full object-cover transition-all duration-700 ${
+                      serveStep > 0 ? 'scale-105 brightness-110' : 'scale-100'
+                    }`}
+                  />
+                  {/* Glaze tint overlay */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 mix-blend-soft-light transition-colors duration-500"
+                    style={{
+                      background:
+                        plate.glaze === 'Naga Fire'
+                          ? 'radial-gradient(circle at 50% 45%, rgba(239,68,68,0.45), transparent 72%)'
+                          : plate.glaze === 'Honey Garlic Butter'
+                            ? 'radial-gradient(circle at 50% 45%, rgba(251,191,36,0.42), transparent 72%)'
+                            : 'radial-gradient(circle at 50% 45%, rgba(249,115,22,0.32), transparent 72%)',
+                    }}
+                  />
+                  {/* Rising CSS steam wisps */}
+                  <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+                    {[24, 42, 60, 76].map((leftPct, i) => (
+                      <div
+                        key={leftPct}
+                        className="animate-steam-rise absolute bottom-8 h-16 w-12 rounded-full bg-gradient-to-t from-white/30 to-transparent blur-md"
+                        style={{ left: `${leftPct}%`, animationDelay: `${i * 0.75}s` }}
+                      />
+                    ))}
+                  </div>
+                  {/* Serve Sequence Step Badge */}
+                  <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-full border border-gold/55 bg-black/75 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-gold-light">
+                      {serveStep === 1
+                        ? '🔥 Step 1: Grilling on Koyla'
+                        : serveStep === 2
+                          ? '🌶️ Step 2: Brushing Naga Glaze'
+                          : serveStep === 3
+                            ? '✨ Step 3: Served Steaming Hot!'
+                            : `🍽️ ${plate.glaze} • ${plate.parathaCount}× Paratha`}
+                    </span>
+                  </div>
+                  {/* Live Floating Topping Pills */}
+                  <div className="absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-white/15 bg-black/70 px-3 py-2">
+                    <span className="text-[11px] font-extrabold text-gold-light">
+                      {(plateName || defaultName || 'DHAKA FOODIE').toUpperCase()}
+                    </span>
+                    <div className="flex flex-wrap gap-1 text-[10px] font-bold text-cream">
+                      <span>🍗 Leg</span>
+                      <span>• 🫓×{plate.parathaCount}</span>
+                      {plate.chutney && <span>• 🥣</span>}
+                      {plate.salad && <span>• 🥗</span>}
+                      {plate.lime && <span>• 🍋</span>}
+                      {plate.coldDrink && <span>• 🥤</span>}
+                    </div>
+                  </div>
+                </div>
+              ) : (
               <div className="relative mx-auto mt-3 flex items-center justify-center overflow-hidden rounded-2xl border border-gold/30 bg-[radial-gradient(circle_at_center,rgba(255,138,56,0.2)_0%,rgba(14,18,34,0.92)_68%)] p-3">
                 <svg
                   viewBox="0 0 360 250"
@@ -344,15 +508,15 @@ export function BbqFeastSection({
                 >
                   <defs>
                     <linearGradient id="goldRim" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#FCEAB0" />
-                      <stop offset="35%" stopColor="#D4A24C" />
-                      <stop offset="68%" stopColor="#FFF0C4" />
-                      <stop offset="100%" stopColor="#A6741C" />
+                      <stop offset="0%" stopColor={thaliColors.rim1} />
+                      <stop offset="35%" stopColor={thaliColors.rim2} />
+                      <stop offset="68%" stopColor={thaliColors.rim3} />
+                      <stop offset="100%" stopColor={thaliColors.rim4} />
                     </linearGradient>
                     <radialGradient id="ceramicPlate" cx="45%" cy="40%" r="65%">
-                      <stop offset="0%" stopColor="#262938" />
-                      <stop offset="70%" stopColor="#141824" />
-                      <stop offset="100%" stopColor="#0C0F1A" />
+                      <stop offset="0%" stopColor={thaliColors.plate1} />
+                      <stop offset="70%" stopColor={thaliColors.plate2} />
+                      <stop offset="100%" stopColor={thaliColors.plate3} />
                     </radialGradient>
                     <radialGradient id="chickenGlaze" cx="35%" cy="35%" r="70%">
                       <stop
@@ -583,6 +747,7 @@ export function BbqFeastSection({
                   </text>
                 </svg>
               </div>
+              )}
 
               <div className="mt-4 space-y-3">
                 <div>

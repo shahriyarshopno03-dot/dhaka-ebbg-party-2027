@@ -2,27 +2,29 @@
 
 import { useEffect, useState } from 'react';
 import { Flame, Music2, VolumeX, Share2, Check, Crown, Menu, X, Palette } from 'lucide-react';
-import { ROOFTOP_THEMES, type RooftopThemeId } from '@/lib/types';
+import { ROOFTOP_THEMES, type PartyRoomId, type RooftopThemeId } from '@/lib/types';
 
 interface NavbarProps {
   audioPlaying: boolean;
   needsAudioUnlock: boolean;
   nowPlayingTitle: string;
   theme: RooftopThemeId;
+  activeRoom: PartyRoomId;
+  callPeerCount?: number;
+  onSelectRoom: (room: PartyRoomId, scrollId?: string) => void;
   onToggleAudio: () => void;
   onCycleTheme: () => void;
   onShare: () => Promise<boolean>;
 }
 
-const NAV_ITEMS: { id: string; label: string; isVip?: boolean; isLive?: boolean }[] = [
-  { id: 'top', label: 'Rooftop' },
-  { id: 'guests', label: 'Guests' },
-  { id: 'chat', label: 'Chat', isLive: true },
-  { id: 'feast', label: 'Feast 🍗' },
-  { id: 'music', label: 'Music' },
-  { id: 'grill', label: 'Kitchen' },
-  { id: 'vip-passes', label: 'VIP Passes', isVip: true },
-  { id: 'extras', label: 'Arcade' },
+const NAV_ITEMS: { id: string; room: PartyRoomId; label: string; isVip?: boolean; isLive?: boolean }[] = [
+  { id: 'room-top', room: 'rooftop', label: 'Rooftop' },
+  { id: 'guests', room: 'rooftop', label: 'Guests' },
+  { id: 'call-chat', room: 'call-chat', label: 'Call & Chat', isLive: true },
+  { id: 'feast', room: 'feast', label: 'Feast 🍗' },
+  { id: 'music', room: 'music', label: 'DJ Music' },
+  { id: 'vip-passes', room: 'rooftop', label: 'VIP Passes', isVip: true },
+  { id: 'extras', room: 'arcade', label: 'Arcade' },
 ];
 
 export function Navbar({
@@ -30,36 +32,26 @@ export function Navbar({
   needsAudioUnlock,
   nowPlayingTitle,
   theme,
+  activeRoom,
+  callPeerCount = 0,
+  onSelectRoom,
   onToggleAudio,
   onCycleTheme,
   onShare,
 }: NavbarProps) {
   const [copied, setCopied] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [activeId, setActiveId] = useState('top');
 
   const activeThemeMeta = ROOFTOP_THEMES.find((t) => t.id === theme) || ROOFTOP_THEMES[0];
 
+  const handleNavClick = (e: React.MouseEvent, item: (typeof NAV_ITEMS)[number]) => {
+    e.preventDefault();
+    setMenuOpen(false);
+    onSelectRoom(item.room, item.id);
+  };
+
   useEffect(() => {
-    const sections = NAV_ITEMS.map((item) => document.getElementById(item.id)).filter(
-      (el): el is HTMLElement => Boolean(el)
-    );
-    if (!sections.length) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        if (visible?.target?.id) {
-          setActiveId(visible.target.id);
-        }
-      },
-      { rootMargin: '-30% 0px -55% 0px', threshold: [0.1, 0.35, 0.6] }
-    );
-
-    sections.forEach((s) => observer.observe(s));
-    return () => observer.disconnect();
+    // keep hook slot clean in case of future scroll enhancements
   }, []);
 
   const handleShareClick = async () => {
@@ -72,12 +64,16 @@ export function Navbar({
 
   return (
     <header
-      className="sticky top-0 z-30 border-b border-white/12 backdrop-blur-xl transition-colors duration-500"
+      className="sticky top-0 z-30 border-b border-white/12 transition-colors duration-500 md:backdrop-blur-xl"
       style={{ background: 'var(--nav-bg)' }}
     >
       <div className="mx-auto flex h-16 max-w-[1260px] items-center justify-between gap-2 px-3.5 sm:h-[74px] sm:px-6">
         <a
           href="#top"
+          onClick={(e) => {
+            e.preventDefault();
+            onSelectRoom('rooftop', 'top');
+          }}
           className="flex shrink-0 items-center gap-2 focus:outline-none"
           aria-label="Dhaka E-BBQ 2027 Home"
         >
@@ -91,11 +87,15 @@ export function Navbar({
 
         <nav className="hidden items-center gap-4 xl:flex" aria-label="Primary navigation">
           {NAV_ITEMS.map((item) => {
-            const isActive = activeId === item.id;
+            const isActive =
+              !item.isVip &&
+              item.id !== 'guests' &&
+              (item.room === activeRoom || (item.id === 'room-top' && activeRoom === 'rooftop'));
             return (
               <a
                 key={item.id}
                 href={`#${item.id}`}
+                onClick={(e) => handleNavClick(e, item)}
                 className={`relative inline-flex items-center gap-1 whitespace-nowrap py-2 text-[13px] font-semibold transition ${
                   item.isVip
                     ? 'text-gold hover:text-gold-light'
@@ -109,6 +109,11 @@ export function Navbar({
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
                 )}
                 {item.label}
+                {item.id === 'call-chat' && callPeerCount > 0 && (
+                  <span className="ml-0.5 rounded-full bg-emerald-500 px-1.5 text-[10px] font-black text-[#041812]">
+                    {callPeerCount}
+                  </span>
+                )}
                 {isActive && (
                   <span className="absolute inset-x-0 -bottom-[21px] h-[2.5px] rounded-full bg-ember" />
                 )}
@@ -209,7 +214,7 @@ export function Navbar({
               <a
                 key={item.id}
                 href={`#${item.id}`}
-                onClick={() => setMenuOpen(false)}
+                onClick={(e) => handleNavClick(e, item)}
                 className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-bold transition ${
                   item.isVip
                     ? 'border-gold-foil/45 bg-gold-foil/15 text-gold-light'

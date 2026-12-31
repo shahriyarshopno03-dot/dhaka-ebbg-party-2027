@@ -31,7 +31,14 @@ export type ReactionCounts = Record<ReactionKey, number>;
 
 export type DjMood = 'festive' | 'lofi' | 'dhol' | 'sizzle';
 
-export type RooftopThemeId = 'twilight' | 'aiub-gold' | 'hatirjheel-neon' | 'charcoal-bonfire';
+export type RooftopThemeId =
+  | 'twilight'
+  | 'aiub-gold'
+  | 'hatirjheel-neon'
+  | 'charcoal-bonfire'
+  | 'midnight-carnival';
+
+export type PartyRoomId = 'rooftop' | 'call-chat' | 'feast' | 'music' | 'arcade';
 
 export interface RooftopThemeMeta {
   id: RooftopThemeId;
@@ -64,6 +71,12 @@ export const ROOFTOP_THEMES: RooftopThemeMeta[] = [
     name: 'Charcoal Bonfire',
     banglaLabel: 'কয়লা ফায়ার',
     swatch: 'linear-gradient(135deg, #4C1D1B 0%, #DC2626 52%, #FFB347 100%)',
+  },
+  {
+    id: 'midnight-carnival',
+    name: 'Midnight Carnival',
+    banglaLabel: 'মিডনাইট কার্নিভাল',
+    swatch: 'linear-gradient(135deg, #311068 0%, #EC4899 52%, #22D3EE 100%)',
   },
 ];
 
@@ -308,7 +321,7 @@ export const DEFAULT_POLL_VOTES: Record<string, Record<string, number>> = {
   spot: { aiub: 63, rooftop: 54, hatirjheel: 31, blanket: 42 },
 };
 
-// ---- LIVE ROOFTOP CHAT & STICKERS ----
+// ---- LIVE ROOFTOP CHAT & 24 STICKERS ----
 export type ChatStickerId =
   | 'leg-piece'
   | 'koyla-lal'
@@ -321,12 +334,26 @@ export type ChatStickerId =
   | 'pet-full'
   | 'ammu-call'
   | 'dhaka-king'
-  | 'bhalo-thako';
+  | 'bhalo-thako'
+  | 'coke-studio'
+  | 'chhad-adda'
+  | 'fire-falls'
+  | 'kacchi-koi'
+  | 'selfie-time'
+  | 'dj-bass'
+  | 'best-squad'
+  | 'zero-backlog'
+  | 'chilled-mojo'
+  | 'naga-alert'
+  | 'cheers-2027'
+  | 'shobai-asho';
 
 export type ChatReactKey = 'fire' | 'laugh' | 'heart' | 'chicken' | 'boom';
+export type ChatStickerCategory = 'party' | 'bbq' | 'adda' | 'vip';
 
 export interface ChatStickerMeta {
   id: ChatStickerId;
+  category: ChatStickerCategory;
   emoji: string;
   title: string;
   bangla: string;
@@ -334,91 +361,79 @@ export interface ChatStickerMeta {
 }
 
 export const CHAT_STICKERS: ChatStickerMeta[] = [
-  {
-    id: 'leg-piece',
-    emoji: '🍗',
-    title: 'Leg Piece De!',
-    bangla: 'বড় লেগ পিসটা আমার!',
-    gradient: 'linear-gradient(135deg, #FF692D 0%, #B45309 100%)',
-  },
-  {
-    id: 'koyla-lal',
-    emoji: '🔥',
-    title: 'Koyla Full Lal',
-    bangla: 'বাতাস দাও মামা!',
-    gradient: 'linear-gradient(135deg, #DC2626 0%, #F59E0B 100%)',
-  },
-  {
-    id: 'chanda-baki',
-    emoji: '💸',
-    title: 'Chanda Baki!',
-    bangla: 'বিকাশ সার্ভার ডাউন ভাই 😂',
-    gradient: 'linear-gradient(135deg, #059669 0%, #0D9488 100%)',
-  },
-  {
-    id: 'aiub-vip',
-    emoji: '👑',
-    title: 'AIUB VIP Squad',
-    bangla: 'কুরাতোলি রয়্যাল এন্ট্রি!',
-    gradient: 'linear-gradient(135deg, #B45309 0%, #FCD34D 60%, #92400E 100%)',
-  },
-  {
-    id: 'happy-2027',
-    emoji: '🎆',
-    title: 'Happy 2027!',
-    bangla: 'শুভ নববর্ষ ২০২৭!',
-    gradient: 'linear-gradient(135deg, #1D4ED8 0%, #7C3AED 55%, #EC4899 100%)',
-  },
-  {
-    id: 'hookah-bar',
-    emoji: '🎶',
-    title: 'Hookah Bar ON',
-    bangla: 'ফুল ভলিউম চালাও!',
-    gradient: 'linear-gradient(135deg, #6D28D9 0%, #DB2777 100%)',
-  },
-  {
-    id: 'hot-paratha',
-    emoji: '🫓',
-    title: 'Gorom Paratha',
-    bangla: '২টা পরোটা + চাটনি দে!',
-    gradient: 'linear-gradient(135deg, #D97706 0%, #F59E0B 100%)',
-  },
-  {
-    id: 'bomb-futao',
-    emoji: '💣',
-    title: 'Bomb Futao!',
-    bangla: 'চকলেট বোম ফুটাও!',
-    gradient: 'linear-gradient(135deg, #991B1B 0%, #EA580C 100%)',
-  },
-  {
-    id: 'pet-full',
-    emoji: '😋',
-    title: 'Pet Full!',
-    bangla: 'একদম ১০০% স্যাটিসফায়েড!',
-    gradient: 'linear-gradient(135deg, #0284C7 0%, #10B981 100%)',
-  },
-  {
-    id: 'ammu-call',
-    emoji: '📵',
-    title: 'Ammu Calling!',
-    bangla: 'বাড়ি থেকে কল আসছে ভাই!',
-    gradient: 'linear-gradient(135deg, #BE123C 0%, #9333EA 100%)',
-  },
-  {
-    id: 'dhaka-king',
-    emoji: '🇧🇩',
-    title: 'Dhaka 31st Night',
-    bangla: 'ছাদের রাজা আমরা!',
-    gradient: 'linear-gradient(135deg, #047857 0%, #DC2626 100%)',
-  },
-  {
-    id: 'bhalo-thako',
-    emoji: '🫶',
-    title: '2027 Best Year',
-    bangla: 'ইনশাআল্লাহ সেরা হবে!',
-    gradient: 'linear-gradient(135deg, #7C3AED 0%, #F59E0B 100%)',
-  },
+  { id: 'happy-2027', category: 'vip', emoji: '🎆', title: 'Happy 2027!', bangla: 'শুভ নববর্ষ ২০২৭!', gradient: 'linear-gradient(135deg, #1D4ED8 0%, #7C3AED 55%, #EC4899 100%)' },
+  { id: 'bomb-futao', category: 'party', emoji: '💣', title: 'Bomb Futao!', bangla: 'চকলেট বোম ফুটাও!', gradient: 'linear-gradient(135deg, #991B1B 0%, #EA580C 100%)' },
+  { id: 'fire-falls', category: 'party', emoji: '✨', title: 'Fire Falls!', bangla: 'গোল্ডেন ঝর্ণা চালু!', gradient: 'linear-gradient(135deg, #B45309 0%, #F59E0B 55%, #FEF08A 100%)' },
+  { id: 'dhaka-king', category: 'vip', emoji: '🇧🇩', title: 'Dhaka 31st Night', bangla: 'ছাদের রাজা আমরা!', gradient: 'linear-gradient(135deg, #047857 0%, #DC2626 100%)' },
+  { id: 'cheers-2027', category: 'party', emoji: '🥂', title: 'Cheers 2027!', bangla: 'নতুন বছরের চিয়ার্স!', gradient: 'linear-gradient(135deg, #CA8A04 0%, #F59E0B 100%)' },
+  { id: 'hookah-bar', category: 'party', emoji: '🎶', title: 'Hookah Bar ON', bangla: 'ফুল ভলিউম চালাও!', gradient: 'linear-gradient(135deg, #6D28D9 0%, #DB2777 100%)' },
+  { id: 'coke-studio', category: 'party', emoji: '🎸', title: 'Coke Studio Vibe', bangla: 'কোক স্টুডিও মুড!', gradient: 'linear-gradient(135deg, #9F1239 0%, #E11D48 55%, #4C0519 100%)' },
+  { id: 'dj-bass', category: 'party', emoji: '🎧', title: 'DJ Bass Drop', bangla: 'ছাদ কাঁপছে ভাই!', gradient: 'linear-gradient(135deg, #0E7490 0%, #6366F1 100%)' },
+  { id: 'leg-piece', category: 'bbq', emoji: '🍗', title: 'Leg Piece De!', bangla: 'বড় লেগ পিসটা আমার!', gradient: 'linear-gradient(135deg, #FF692D 0%, #B45309 100%)' },
+  { id: 'koyla-lal', category: 'bbq', emoji: '🔥', title: 'Koyla Full Lal', bangla: 'বাতাস দাও মামা!', gradient: 'linear-gradient(135deg, #DC2626 0%, #F59E0B 100%)' },
+  { id: 'hot-paratha', category: 'bbq', emoji: '🫓', title: 'Gorom Paratha', bangla: '২টা পরোটা + চাটনি দে!', gradient: 'linear-gradient(135deg, #D97706 0%, #F59E0B 100%)' },
+  { id: 'naga-alert', category: 'bbq', emoji: '🌶️', title: 'Naga Fire Alert', bangla: 'উফফ সেইরকম ঝাল!', gradient: 'linear-gradient(135deg, #B91C1C 0%, #EF4444 100%)' },
+  { id: 'kacchi-koi', category: 'bbq', emoji: '🍽️', title: 'Khabar Served!', bangla: 'প্লেট নিয়ে লাইনে দাঁড়াও!', gradient: 'linear-gradient(135deg, #EA580C 0%, #CA8A04 100%)' },
+  { id: 'chilled-mojo', category: 'bbq', emoji: '🥤', title: 'Cold Drink De', bangla: 'একদম বরফ ঠান্ডা!', gradient: 'linear-gradient(135deg, #0284C7 0%, #0EA5E9 100%)' },
+  { id: 'pet-full', category: 'bbq', emoji: '😋', title: 'Pet Full!', bangla: 'একদম ১০০% স্যাটিসফায়েড!', gradient: 'linear-gradient(135deg, #0284C7 0%, #10B981 100%)' },
+  { id: 'chanda-baki', category: 'adda', emoji: '💸', title: 'Chanda Baki!', bangla: 'বিকাশ সার্ভার ডাউন ভাই 😂', gradient: 'linear-gradient(135deg, #059669 0%, #0D9488 100%)' },
+  { id: 'ammu-call', category: 'adda', emoji: '📵', title: 'Ammu Calling!', bangla: 'বাড়ি থেকে কল আসছে ভাই!', gradient: 'linear-gradient(135deg, #BE123C 0%, #9333EA 100%)' },
+  { id: 'chhad-adda', category: 'adda', emoji: '🎙️', title: 'Voice Call Adda', bangla: 'কলে জয়েন দাও সবাই!', gradient: 'linear-gradient(135deg, #047857 0%, #10B981 100%)' },
+  { id: 'shobai-asho', category: 'adda', emoji: '👋', title: 'Shobai Chole Asho', bangla: 'আড্ডা জমে গেছে!', gradient: 'linear-gradient(135deg, #2563EB 0%, #38BDF8 100%)' },
+  { id: 'selfie-time', category: 'adda', emoji: '📸', title: 'Selfie Time!', bangla: 'গ্রুপ ছবি তুলে রাখো!', gradient: 'linear-gradient(135deg, #7E22CE 0%, #EC4899 100%)' },
+  { id: 'aiub-vip', category: 'vip', emoji: '👑', title: 'AIUB VIP Squad', bangla: 'কুরাতোলি রয়্যাল এন্ট্রি!', gradient: 'linear-gradient(135deg, #B45309 0%, #FCD34D 60%, #92400E 100%)' },
+  { id: 'bhalo-thako', category: 'vip', emoji: '🫶', title: '2027 Best Year', bangla: 'ইনশাআল্লাহ সেরা হবে!', gradient: 'linear-gradient(135deg, #7C3AED 0%, #F59E0B 100%)' },
+  { id: 'best-squad', category: 'vip', emoji: '🏆', title: 'Best Squad Ever', bangla: 'বন্ধুত্ব চিরকাল থাকুক!', gradient: 'linear-gradient(135deg, #0F766E 0%, #EAB308 100%)' },
+  { id: 'zero-backlog', category: 'vip', emoji: '🎓', title: 'Zero Backlog 2027', bangla: 'সিজিপিএ ৪.০০ দোয়া!', gradient: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 60%, #F59E0B 100%)' },
 ];
+
+// ---- LIVE WEBRTC VOICE CALL ----
+export interface CallPeer {
+  peerId: string;
+  name: string;
+  tier: PassTier;
+  role: PartyRole;
+  passCode: string;
+  muted: boolean;
+  handRaised: boolean;
+  reaction?: string;
+  reactionAtMs?: number;
+  joinedAtMs: number;
+}
+
+export interface CallSignal {
+  id: string;
+  fromPeerId: string;
+  toPeerId: string;
+  type: 'offer' | 'answer' | 'ice';
+  payload: unknown;
+  createdAtMs: number;
+}
+
+// ---- LIVE SYNCED A–Z PLAYER NAME GUESS GAME ----
+export interface LiveGameGuess {
+  id: string;
+  name: string;
+  text: string;
+  isCorrect: boolean;
+  createdAt: string;
+}
+
+export interface LiveGameState {
+  mode: 'idle' | 'az' | 'prompt';
+  roundId: string;
+  letter: string;
+  category: 'both' | 'cricket' | 'football';
+  askedBy: string;
+  targetName: string;
+  promptText: string;
+  startedAtMs: number;
+  revealed: boolean;
+  winnerName: string;
+  winningGuess: string;
+  guesses: LiveGameGuess[];
+  scores: Record<string, number>;
+}
 
 export const CHAT_REACT_META: { key: ChatReactKey; emoji: string; label: string }[] = [
   { key: 'fire', emoji: '🔥', label: 'Fire' },

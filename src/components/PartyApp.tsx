@@ -23,6 +23,7 @@ import {
   type GuestsResponse,
   type LanternWish,
   type PartyRole,
+  type PartyRoomId,
   type PassTier,
   type PlateConfig,
   type PollsResponse,
@@ -59,6 +60,8 @@ import { RooftopJukebox, type JukeboxControlHandle } from './RooftopJukebox';
 import { FloatingMiniPlayer } from './FloatingMiniPlayer';
 import { InteractiveGrillSection } from './InteractiveGrillSection';
 import { BbqFeastSection } from './BbqFeastSection';
+import { RooftopVoiceCall } from './RooftopVoiceCall';
+import { LiveAddaGame } from './LiveAddaGame';
 import { RooftopChatSection } from './RooftopChatSection';
 import { CommunityHubSection } from './CommunityHubSection';
 import { TimeLockedDropsSection } from './TimeLockedDropsSection';
@@ -186,10 +189,26 @@ export function PartyApp() {
   const [inviterName, setInviterName] = useState('');
   const [deviceId, setDeviceId] = useState('');
 
-  // Visual atmosphere modes
+  // Visual atmosphere modes & 5-Room Navigation
   const [theme, setTheme] = useState<RooftopThemeId>('twilight');
   const [discoMode, setDiscoMode] = useState(false);
   const [sparklerMode, setSparklerMode] = useState(false);
+  const [activeRoom, setActiveRoom] = useState<PartyRoomId>('rooftop');
+  const [callPeerCount, setCallPeerCount] = useState(0);
+
+  const selectRoom = useCallback((room: PartyRoomId, scrollId?: string) => {
+    setActiveRoom(room);
+    if (scrollId === 'top') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    window.setTimeout(() => {
+      const targetEl =
+        (scrollId && document.getElementById(scrollId)) ||
+        document.getElementById('room-switcher');
+      targetEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  }, []);
 
   // Cloud-synced live data
   const [storageMode, setStorageMode] = useState<'cloud' | 'kv' | 'local'>('cloud');
@@ -1091,7 +1110,7 @@ export function PartyApp() {
   };
 
   const handleBragFeastInChat = (summary: string) => {
-    document.getElementById('chat')?.scrollIntoView({ behavior: 'smooth' });
+    selectRoom('call-chat', 'chat');
     if (lockedPass) {
       void handleSendChatMessage({ text: summary });
       showToast('Posted your feast flex in Live Chat! 😋');
@@ -1143,6 +1162,10 @@ export function PartyApp() {
         onSpellWord={(word) => skyRef.current?.launchTextFirework(word)}
         onLaunchBomb={() => skyRef.current?.launchChocolateBomb()}
         onLaunchPotka={() => skyRef.current?.launchChainCrackers()}
+        onLaunchFireFalls={() => {
+          skyRef.current?.launchFireFalls(4800);
+          showToast('✨ Golden Fire Falls (ঝর্ণা) ON!');
+        }}
         onClose={() => skyRef.current?.stopShow()}
       />
 
@@ -1151,6 +1174,9 @@ export function PartyApp() {
         needsAudioUnlock={musicMeta.needsUnlock}
         nowPlayingTitle={musicMeta.title}
         theme={theme}
+        activeRoom={activeRoom}
+        callPeerCount={callPeerCount}
+        onSelectRoom={selectRoom}
         onToggleAudio={() => jukeboxControlRef.current?.togglePlay()}
         onCycleTheme={handleCycleTheme}
         onShare={handleShare}
@@ -1200,167 +1226,300 @@ export function PartyApp() {
             skyRef.current?.launchChainCrackers();
             showToast('🧨 লড়ি পটকা ফাটছে!');
           }}
+          onLaunchFireFalls={() => {
+            skyRef.current?.launchFireFalls(4800);
+            showToast('✨ গোল্ডেন ঝর্ণা (Fire Falls) চালু!');
+          }}
         />
 
-        <GuestListSection
-          guests={guests}
-          totalCount={totalCount}
-          vipCount={vipCount}
-          lockedPass={lockedPass}
-          storageMode={storageMode}
-          lastSyncedLabel={lastSyncedLabel}
-          refreshing={refreshingGuests}
-          onRefresh={() => void syncLiveData(true)}
-          onCheer={handleCheer}
-          onJoinClick={() => openClaim('standard')}
-          onViewPassClick={() =>
-            lockedPass && setModalTarget({ kind: 'guest', guest: lockedPass })
-          }
-          onSyncEarlierPass={handleManualSyncEarlierPass}
-        />
+        {/* Ultra-Clean 5-Room Sticky Switcher Bar */}
+        <div
+          id="room-switcher"
+          className="sticky top-16 z-20 border-y border-white/12 bg-[#090D1F]/92 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.4)] sm:top-[74px] md:backdrop-blur-xl"
+        >
+          <div className="no-scrollbar mx-auto flex max-w-[1260px] items-center gap-2 overflow-x-auto px-3.5 sm:justify-center sm:px-6">
+            {(
+              [
+                { id: 'rooftop', label: '🔥 Rooftop', sub: 'Guests & Drops' },
+                {
+                  id: 'call-chat',
+                  label: '🎙️ Call & Chat',
+                  sub: 'HD Voice + A–Z Game',
+                  badge: callPeerCount > 0 ? `${callPeerCount} LIVE` : 'LIVE',
+                },
+                { id: 'feast', label: '🍽️ BBQ Feast', sub: 'Hot Serving' },
+                {
+                  id: 'music',
+                  label: '🎶 DJ Music',
+                  sub: '24 Songs',
+                  badge: musicMeta.playing ? 'ON' : undefined,
+                },
+                { id: 'arcade', label: '🎮 Arcade & Booth', sub: 'Polls & Selfies' },
+              ] as { id: PartyRoomId; label: string; sub: string; badge?: string }[]
+            ).map((room) => {
+              const active = activeRoom === room.id;
+              return (
+                <button
+                  key={room.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => selectRoom(room.id)}
+                  className={`group relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl border px-3.5 py-2 text-left transition active:scale-95 sm:px-4 ${
+                    active
+                      ? 'border-gold bg-gradient-to-r from-ember/30 via-gold/25 to-amber-500/20 text-cream shadow-[0_0_24px_rgba(255,202,98,0.28)]'
+                      : 'border-white/12 bg-black/30 text-cream/80 hover:border-gold/50 hover:text-cream'
+                  }`}
+                >
+                  <span className="text-xs font-extrabold sm:text-[13px]">{room.label}</span>
+                  <span className="hidden text-[10px] font-semibold text-gold-light/80 lg:inline">
+                    {room.sub}
+                  </span>
+                  {room.badge && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide ${
+                        room.id === 'call-chat'
+                          ? 'bg-emerald-500/90 text-[#041812]'
+                          : 'bg-gold text-[#140E02]'
+                      }`}
+                    >
+                      {room.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-        <RooftopChatSection
-          messages={chatMessages}
-          guests={guests}
-          lockedPass={lockedPass}
-          totalCount={totalCount}
-          sending={chatSending}
-          soundEnabled={chatSoundEnabled}
-          onToggleSound={() => setChatSoundEnabled((v) => !v)}
-          onRefreshChat={() => void syncChat()}
-          onStickerEffect={(stickerId) => {
-            if (stickerId === 'bomb-futao') {
-              skyRef.current?.launchChocolateBomb();
-            } else if (stickerId === 'happy-2027' || stickerId === 'dhaka-king') {
-              skyRef.current?.launchAt(window.innerWidth * 0.3, window.innerHeight * 0.25);
-              skyRef.current?.launchAt(window.innerWidth * 0.7, window.innerHeight * 0.25);
+        {/* ROOM 1: ROOFTOP (Guests, Interactive Grill, 5 Time-Locked Drops + 12 AM Magic Door TV, AIUB VIP Passes) */}
+        <div className={activeRoom === 'rooftop' ? 'block' : 'hidden'}>
+          <GuestListSection
+            guests={guests}
+            totalCount={totalCount}
+            vipCount={vipCount}
+            lockedPass={lockedPass}
+            storageMode={storageMode}
+            lastSyncedLabel={lastSyncedLabel}
+            refreshing={refreshingGuests}
+            onRefresh={() => void syncLiveData(true)}
+            onCheer={handleCheer}
+            onJoinClick={() => openClaim('standard')}
+            onViewPassClick={() =>
+              lockedPass && setModalTarget({ kind: 'guest', guest: lockedPass })
             }
-          }}
-          onSendMessage={handleSendChatMessage}
-          onReactMessage={handleReactChatMessage}
-          onOpenJoinStandard={() => openClaim('standard')}
-          onOpenJoinVip={() => openClaim('aiub-vip')}
-        />
+            onSyncEarlierPass={handleManualSyncEarlierPass}
+          />
 
-        <BbqFeastSection
-          defaultName={defaultUserName}
-          feastStats={feastStats}
-          hasPass={Boolean(lockedPass)}
-          onEatItem={handleEatFeastItem}
-          onGeneratePlateCard={(plate: PlateConfig, name: string) => {
-            audioEngine.playPassStamp();
-            setModalTarget({ kind: 'plate', plate, guestName: name });
-          }}
-          onBragInChat={handleBragFeastInChat}
-        />
+          <InteractiveGrillSection
+            nowMs={nowMs}
+            batashCount={batashCount}
+            onBatash={handleBatash}
+            onHeatChange={(ratio) => audioEngine.setHeatLevel(ratio)}
+          />
 
-        <RooftopJukebox
-          theme={theme}
-          discoMode={discoMode}
-          reactions={reactions}
-          dedications={dedications}
-          defaultName={defaultUserName}
-          controlRef={jukeboxControlRef}
-          onChangeTheme={(next) => {
-            applyTheme(next);
-            const meta = ROOFTOP_THEMES.find((t) => t.id === next);
-            if (meta) showToast(`Theme: ${meta.name}`);
-          }}
-          onToggleDisco={() => {
-            setDiscoMode((v) => {
-              showToast(!v ? '🪩 Disco Spotlights ON!' : 'Disco Spotlights OFF');
-              return !v;
-            });
-          }}
-          onReact={handleReact}
-          onDedicate={handleDedicateSong}
-          onPlaybackMeta={handlePlaybackMeta}
-          onToast={showToast}
-        />
+          <TimeLockedDropsSection
+            nowMs={nowMs}
+            lanterns={lanterns}
+            defaultName={defaultUserName}
+            onAddLantern={handleAddLantern}
+            onTriggerFireFalls={() => {
+              skyRef.current?.launchFireFalls(4800);
+              showToast('✨ Golden Fire Falls & Sky Plane!');
+            }}
+            onTriggerBomb={() => {
+              skyRef.current?.launchChocolateBomb();
+              showToast('💣 চকলেট বোম BOOM!');
+            }}
+            onBragLegendInChat={() => {
+              selectRoom('call-chat', 'chat');
+              if (lockedPass) {
+                void handleSendChatMessage({
+                  text: '🏆 Verified 2027 Midnight Survivor Trophy unlocked! শুভ নববর্ষ ২০২৭! 🎆',
+                });
+                showToast('Trophy flexed in Live Chat! 🏆');
+              } else {
+                openClaim('standard');
+              }
+            }}
+            onOpenDinnerReceipt={() => {
+              audioEngine.playPassStamp();
+              setModalTarget({
+                kind: 'plate',
+                plate: {
+                  glaze: 'Naga Fire',
+                  parathaCount: 2,
+                  chutney: true,
+                  salad: true,
+                  lime: true,
+                  coldDrink: true,
+                  spiceLevel: 4,
+                },
+                guestName: defaultUserName || 'Midnight Legend',
+              });
+            }}
+          />
 
-        <InteractiveGrillSection
-          nowMs={nowMs}
-          batashCount={batashCount}
-          onBatash={handleBatash}
-          onHeatChange={(ratio) => audioEngine.setHeatLevel(ratio)}
-        />
+          <PassStationSection
+            nextVipCode={nextVipCode}
+            lockedPass={lockedPass}
+            inviterName={inviterName}
+            onOpenClaimVip={() => openClaim('aiub-vip')}
+            onViewLockedPass={() =>
+              lockedPass && setModalTarget({ kind: 'guest', guest: lockedPass })
+            }
+          />
+        </div>
 
-        <PassStationSection
-          nextVipCode={nextVipCode}
-          lockedPass={lockedPass}
-          inviterName={inviterName}
-          onOpenClaimVip={() => openClaim('aiub-vip')}
-          onViewLockedPass={() =>
-            lockedPass && setModalTarget({ kind: 'guest', guest: lockedPass })
+        {/* ROOM 2: CALL & CHAT (HD WebRTC Voice Stage + Live A–Z Player Game + 24-Sticker Live Chat) */}
+        <div
+          id="call-chat"
+          className={activeRoom === 'call-chat' ? 'block' : 'hidden'}
+        >
+          <div className="mx-auto max-w-[1260px] space-y-5 px-4 pt-6 sm:px-6 sm:pt-8">
+            <RooftopVoiceCall
+              currentPass={lockedPass}
+              onRequirePass={() => openClaim('standard')}
+              onPeerCountChange={setCallPeerCount}
+              onToast={showToast}
+            />
+            <LiveAddaGame
+              currentPass={lockedPass}
+              guests={guests}
+              isActive={activeRoom === 'call-chat'}
+              onRequirePass={() => openClaim('standard')}
+              onToast={showToast}
+            />
+          </div>
+
+          <RooftopChatSection
+            messages={chatMessages}
+            guests={guests}
+            lockedPass={lockedPass}
+            totalCount={totalCount}
+            sending={chatSending}
+            soundEnabled={chatSoundEnabled}
+            onToggleSound={() => setChatSoundEnabled((v) => !v)}
+            onRefreshChat={() => void syncChat()}
+            onStickerEffect={(stickerId) => {
+              if (stickerId === 'bomb-futao') {
+                skyRef.current?.launchChocolateBomb();
+              } else if (stickerId === 'fire-falls') {
+                skyRef.current?.launchFireFalls(4200);
+              } else if (
+                stickerId === 'happy-2027' ||
+                stickerId === 'dhaka-king' ||
+                stickerId === 'cheers-2027'
+              ) {
+                skyRef.current?.launchAt(window.innerWidth * 0.3, window.innerHeight * 0.25);
+                skyRef.current?.launchAt(window.innerWidth * 0.7, window.innerHeight * 0.25);
+              }
+            }}
+            onSendMessage={handleSendChatMessage}
+            onReactMessage={handleReactChatMessage}
+            onOpenJoinStandard={() => openClaim('standard')}
+            onOpenJoinVip={() => openClaim('aiub-vip')}
+            onJumpToGuests={() => selectRoom('rooftop', 'guests')}
+          />
+        </div>
+
+        {/* ROOM 3: BBQ FEAST (Photorealistic Serving Theater + 3-Style Thali + Unlimited ৳0 Buffet) */}
+        <div className={activeRoom === 'feast' ? 'block' : 'hidden'}>
+          <BbqFeastSection
+            defaultName={defaultUserName}
+            feastStats={feastStats}
+            hasPass={Boolean(lockedPass)}
+            onEatItem={handleEatFeastItem}
+            onGeneratePlateCard={(plate: PlateConfig, name: string) => {
+              audioEngine.playPassStamp();
+              setModalTarget({ kind: 'plate', plate, guestName: name });
+            }}
+            onBragInChat={handleBragFeastInChat}
+          />
+        </div>
+
+        {/* ROOM 4: DJ MUSIC (kept offscreen when inactive — NEVER display:none — so Hookah Bar keeps playing across rooms!) */}
+        <div
+          aria-hidden={activeRoom !== 'music'}
+          className={
+            activeRoom === 'music'
+              ? 'block pb-8'
+              : 'pointer-events-none fixed -left-[4000px] top-0 h-[220px] w-[360px] overflow-hidden opacity-[0.001]'
           }
-        />
+        >
+          <RooftopJukebox
+            theme={theme}
+            discoMode={discoMode}
+            reactions={reactions}
+            dedications={dedications}
+            defaultName={defaultUserName}
+            controlRef={jukeboxControlRef}
+            onChangeTheme={(next) => {
+              applyTheme(next);
+              const meta = ROOFTOP_THEMES.find((t) => t.id === next);
+              if (meta) showToast(`Theme: ${meta.name}`);
+            }}
+            onToggleDisco={() => {
+              setDiscoMode((v) => {
+                showToast(!v ? '🪩 Disco Spotlights ON!' : 'Disco Spotlights OFF');
+                return !v;
+              });
+            }}
+            onReact={handleReact}
+            onDedicate={handleDedicateSong}
+            onPlaybackMeta={handlePlaybackMeta}
+            onToast={showToast}
+          />
+        </div>
 
-        <CommunityHubSection
-          polls={polls}
-          inviteUrl={inviteUrl}
-          defaultSenderName={defaultUserName}
-          onVotePoll={handleVotePoll}
-          onOpenGiftCard={(gift, giftUrl) => {
-            audioEngine.playPassStamp();
-            setModalTarget({ kind: 'gift', gift, giftUrl });
-          }}
-          onPreviewGiftUnwrap={(gift) => setIncomingGift(gift)}
-          onToast={showToast}
-        />
+        {/* ROOM 5: ARCADE & BOOTH (conditionally rendered to keep initial mobile DOM lightweight) */}
+        {activeRoom === 'arcade' && (
+          <div id="arcade-room">
+            <CommunityHubSection
+              polls={polls}
+              inviteUrl={inviteUrl}
+              defaultSenderName={defaultUserName}
+              onVotePoll={handleVotePoll}
+              onOpenGiftCard={(gift, giftUrl) => {
+                audioEngine.playPassStamp();
+                setModalTarget({ kind: 'gift', gift, giftUrl });
+              }}
+              onPreviewGiftUnwrap={(gift) => setIncomingGift(gift)}
+              onToast={showToast}
+            />
 
-        <RooftopStudioSection
-          wishes={wishes}
-          defaultName={defaultUserName}
-          onAddWish={handleAddWish}
-          onLikeWish={handleLikeWish}
-          onOpenSelfieCard={(selfie: SelfieFrameConfig) => {
-            audioEngine.playPassStamp();
-            setModalTarget({ kind: 'selfie', selfie });
-          }}
-        />
+            <RooftopStudioSection
+              wishes={wishes}
+              defaultName={defaultUserName}
+              onAddWish={handleAddWish}
+              onLikeWish={handleLikeWish}
+              onOpenSelfieCard={(selfie: SelfieFrameConfig) => {
+                audioEngine.playPassStamp();
+                setModalTarget({ kind: 'selfie', selfie });
+              }}
+            />
 
-        <TimeLockedDropsSection
-          nowMs={nowMs}
-          lanterns={lanterns}
-          defaultName={defaultUserName}
-          onAddLantern={handleAddLantern}
-          onOpenDinnerReceipt={() => {
-            audioEngine.playPassStamp();
-            setModalTarget({
-              kind: 'plate',
-              plate: {
-                glaze: 'Naga Fire',
-                parathaCount: 2,
-                chutney: true,
-                salad: true,
-                lime: true,
-                coldDrink: true,
-                spiceLevel: 4,
-              },
-              guestName: defaultUserName || 'Midnight Legend',
-            });
-          }}
-        />
-
-        <FunExtrasSection
-          defaultName={defaultUserName}
-          onGeneratePlateCard={(plate: PlateConfig, name: string) => {
-            audioEngine.playPassStamp();
-            setModalTarget({ kind: 'plate', plate, guestName: name });
-          }}
-          onGenerateFortuneCard={(fortune: FortuneResult, name: string) => {
-            audioEngine.playPassStamp();
-            setModalTarget({ kind: 'fortune', fortune, guestName: name });
-          }}
-          onGenerateCapsuleCard={(capsule: TimeCapsuleData) => {
-            audioEngine.playPassStamp();
-            setModalTarget({ kind: 'capsule', capsule });
-          }}
-        />
+            <FunExtrasSection
+              defaultName={defaultUserName}
+              onGeneratePlateCard={(plate: PlateConfig, name: string) => {
+                audioEngine.playPassStamp();
+                setModalTarget({ kind: 'plate', plate, guestName: name });
+              }}
+              onGenerateFortuneCard={(fortune: FortuneResult, name: string) => {
+                audioEngine.playPassStamp();
+                setModalTarget({ kind: 'fortune', fortune, guestName: name });
+              }}
+              onGenerateCapsuleCard={(capsule: TimeCapsuleData) => {
+                audioEngine.playPassStamp();
+                setModalTarget({ kind: 'capsule', capsule });
+              }}
+            />
+          </div>
+        )}
       </main>
 
       <footer
-        className="relative z-10 mt-8 border-t border-white/12 pb-20 backdrop-blur-md transition-colors duration-500 sm:pb-8"
+        className="relative z-10 mt-8 border-t border-white/12 pb-20 transition-colors duration-500 sm:pb-8 md:backdrop-blur-md"
         style={{ background: 'var(--footer-bg)' }}
       >
         <div className="mx-auto flex max-w-[1260px] flex-col items-center justify-between gap-3 px-4 py-7 text-center sm:flex-row sm:px-6 sm:text-left">
@@ -1381,7 +1540,7 @@ export function PartyApp() {
         </div>
       </footer>
 
-      {/* Floating Mini Player Dock (appears cleanly when scrolled past Jukebox) */}
+      {/* Floating Mini Player Dock (always handy to switch to DJ Music Room) */}
       <FloatingMiniPlayer
         trackTitle={musicMeta.title}
         trackArtist={musicMeta.artist}
@@ -1389,9 +1548,7 @@ export function PartyApp() {
         onPrev={() => jukeboxControlRef.current?.prev()}
         onTogglePlay={() => jukeboxControlRef.current?.togglePlay()}
         onNext={() => jukeboxControlRef.current?.next()}
-        onJumpToJukebox={() =>
-          document.getElementById('music')?.scrollIntoView({ behavior: 'smooth' })
-        }
+        onJumpToJukebox={() => selectRoom('music', 'music')}
       />
 
       {/* Non-intrusive Auto-Music Unlock Pill (only shown before first gesture) */}
@@ -1433,9 +1590,7 @@ export function PartyApp() {
         gift={incomingGift}
         onClose={() => setIncomingGift(null)}
         onClaimPass={() => openClaim('standard')}
-        onSendBack={() =>
-          document.getElementById('community')?.scrollIntoView({ behavior: 'smooth' })
-        }
+        onSendBack={() => selectRoom('arcade', 'community')}
         onTriggerBurst={() => {
           skyRef.current?.launchAt(window.innerWidth * 0.35, window.innerHeight * 0.3);
           skyRef.current?.launchAt(window.innerWidth * 0.65, window.innerHeight * 0.3);

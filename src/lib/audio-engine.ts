@@ -560,23 +560,76 @@ class RooftopAudioEngine {
     if (!ctx) return;
     if (ctx.state === 'suspended') void ctx.resume();
     // 1) Fuse sizzle hiss before detonation
-    this.playNoiseBurstToBus(5600, 1.5, 0.32, 0.14, ctx.destination);
-    // 2) Massive shockwave BOOM after 300ms fuse
+    this.playNoiseBurstToBus(5800, 1.6, 0.32, 0.16, ctx.destination);
+    // 2) Massive chest-thumping shockwave BOOM after 300ms fuse
     window.setTimeout(() => {
-      this.playToneDrop(120, 22, 0.95, 0.62, 'sine', ctx.destination);
-      this.playToneDrop(240, 46, 0.42, 0.34, 'triangle', ctx.destination);
-      this.playNoiseBurstToBus(480, 0.45, 0.72, 0.38, ctx.destination);
-      this.playNoiseBurstToBus(1900, 0.85, 0.38, 0.28, ctx.destination);
-      // Rooftop echoing rumble + falling sparks crackle
+      // Sub-bass 38Hz chest punch
+      this.playToneDrop(92, 38, 1.05, 0.68, 'sine', ctx.destination);
+      this.playToneDrop(138, 22, 0.92, 0.58, 'sine', ctx.destination);
+      this.playToneDrop(250, 44, 0.44, 0.36, 'triangle', ctx.destination);
+      this.playNoiseBurstToBus(420, 0.42, 0.78, 0.42, ctx.destination);
+      this.playNoiseBurstToBus(1950, 0.85, 0.4, 0.3, ctx.destination);
+      // Dhaka rooftop rolling echo
       window.setTimeout(() => {
-        this.playNoiseBurstToBus(360, 0.6, 0.62, 0.18, ctx.destination);
-      }, 170);
-      for (let i = 0; i < 6; i++) {
+        this.playToneDrop(64, 28, 0.55, 0.24, 'sine', ctx.destination);
+        this.playNoiseBurstToBus(320, 0.55, 0.68, 0.22, ctx.destination);
+      }, 190);
+      window.setTimeout(() => {
+        this.playNoiseBurstToBus(280, 0.5, 0.55, 0.12, ctx.destination);
+      }, 420);
+      for (let i = 0; i < 7; i++) {
         window.setTimeout(() => {
-          this.playNoiseBurstToBus(3200 + Math.random() * 3200, 1.8, 0.09, 0.08, ctx.destination);
-        }, 200 + i * 95);
+          this.playNoiseBurstToBus(3000 + Math.random() * 3400, 1.8, 0.09, 0.09, ctx.destination);
+        }, 180 + i * 90);
       }
     }, 300);
+  }
+
+  public playFireFallsSound(durationMs = 3200) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    try {
+      const dur = Math.max(1.8, Math.min(8, durationMs / 1000));
+      const length = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        const spark = Math.random() > 0.9965 ? (Math.random() * 2 - 1) * 1.9 : 0;
+        data[i] = (Math.random() * 2 - 1) * 0.26 + spark;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(3400, ctx.currentTime);
+      filter.frequency.linearRampToValueAtTime(5200, ctx.currentTime + dur * 0.4);
+      filter.frequency.linearRampToValueAtTime(2400, ctx.currentTime + dur);
+      filter.Q.value = 0.75;
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, ctx.currentTime);
+      g.gain.linearRampToValueAtTime(0.24, ctx.currentTime + 0.18);
+      g.gain.setValueAtTime(0.22, ctx.currentTime + Math.max(0.25, dur - 0.65));
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
+
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(ctx.destination);
+      src.start();
+      src.stop(ctx.currentTime + dur + 0.05);
+
+      // Golden curtain sparkle chimes
+      const chimes = [1046.5, 1318.5, 1568, 2093];
+      chimes.forEach((f, idx) => {
+        window.setTimeout(() => {
+          this.playToneDrop(f, f * 0.98, 0.42, 0.06, 'sine', ctx.destination);
+        }, idx * 240);
+      });
+    } catch {
+      // ignore
+    }
   }
 
   public playChainCrackerBurst(count = 10) {

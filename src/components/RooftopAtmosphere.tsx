@@ -7,25 +7,22 @@ interface RooftopAtmosphereProps {
   discoMode?: boolean;
 }
 
-const STARS = Array.from({ length: 44 }, (_, i) => {
+const STARS = Array.from({ length: 34 }, (_, i) => {
   const x = (i * 29.7 + 7) % 98;
   const y = (i * 19.3 + 4) % 62;
   const size = i % 5 === 0 ? 3 : i % 3 === 0 ? 2 : 1.5;
-  const duration = 2.4 + (i % 6) * 0.65;
+  const duration = 2.6 + (i % 6) * 0.65;
   const delay = (i % 8) * 0.4;
   return { id: i, x, y, size, duration, delay };
 });
 
 const LANTERNS = [
-  { id: 0, left: 6, size: 18, duration: 24, delay: -2 },
-  { id: 1, left: 17, size: 14, duration: 29, delay: -11 },
-  { id: 2, left: 29, size: 22, duration: 22, delay: -17 },
-  { id: 3, left: 42, size: 15, duration: 31, delay: -6 },
-  { id: 4, left: 56, size: 20, duration: 26, delay: -14 },
-  { id: 5, left: 68, size: 13, duration: 28, delay: -21 },
-  { id: 6, left: 79, size: 21, duration: 23, delay: -8 },
-  { id: 7, left: 89, size: 16, duration: 27, delay: -19 },
-  { id: 8, left: 94, size: 12, duration: 33, delay: -4 },
+  { id: 0, left: 7, size: 18, duration: 24, delay: -2 },
+  { id: 1, left: 20, size: 14, duration: 29, delay: -11 },
+  { id: 2, left: 36, size: 22, duration: 23, delay: -17 },
+  { id: 3, left: 54, size: 19, duration: 26, delay: -14 },
+  { id: 4, left: 72, size: 14, duration: 28, delay: -21 },
+  { id: 5, left: 86, size: 21, duration: 24, delay: -8 },
 ];
 
 export function RooftopAtmosphere({ theme, discoMode = false }: RooftopAtmosphereProps) {
@@ -35,73 +32,50 @@ export function RooftopAtmosphere({ theme, discoMode = false }: RooftopAtmospher
       data-atmosphere-theme={theme}
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
+      {/* Single GPU-free multi-radial-gradient sky (replaces heavy blur-[140px] divs for buttery 60fps mobile!) */}
       <div
-        className="absolute inset-0 transition-all duration-700"
+        className="absolute inset-0 transition-colors duration-700"
         style={{
-          background:
-            'linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 36%, var(--sky-horizon) 76%, var(--sky-bottom) 100%)',
+          backgroundImage: `
+            radial-gradient(620px circle at 10% 8%, var(--glow-secondary), transparent 68%),
+            radial-gradient(660px circle at 90% 18%, var(--glow-primary), transparent 68%),
+            radial-gradient(90% 38% at 50% 100%, var(--glow-horizon), transparent 72%),
+            linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 36%, var(--sky-horizon) 76%, var(--sky-bottom) 100%)
+          `,
         }}
       />
 
-      <div
-        className="absolute -left-24 -top-20 h-[560px] w-[560px] rounded-full blur-[130px] transition-all duration-700"
-        style={{ background: 'var(--glow-secondary)' }}
-      />
-      <div
-        className="absolute -right-20 top-12 h-[620px] w-[620px] rounded-full blur-[140px] transition-all duration-700"
-        style={{ background: 'var(--glow-primary)' }}
-      />
-      <div
-        className="absolute bottom-0 left-1/2 h-[360px] w-[110vw] -translate-x-1/2 rounded-full blur-[110px] transition-all duration-700"
-        style={{ background: 'var(--glow-horizon)' }}
-      />
-
-      {/* Disco Party Spotlight Beams (when Disco Mode is toggled ON) */}
+      {/* Disco Party Spotlight Beams (only when Disco Mode toggled ON) */}
       {discoMode && (
         <div className="absolute inset-0 overflow-hidden">
           <div
-            className="animate-disco-sweep-left absolute -left-24 bottom-0 h-[120vh] w-[38vw] origin-bottom opacity-35 blur-2xl"
+            className="animate-disco-sweep-left absolute -left-24 bottom-0 h-[120vh] w-[38vw] origin-bottom opacity-30"
             style={{
               background:
-                'linear-gradient(to top, rgba(255,105,45,0.65), rgba(255,202,98,0.22), transparent 72%)',
+                'linear-gradient(to top, rgba(255,105,45,0.55), rgba(255,202,98,0.18), transparent 72%)',
             }}
           />
           <div
-            className="animate-disco-sweep-right absolute -right-24 bottom-0 h-[120vh] w-[38vw] origin-bottom opacity-35 blur-2xl"
+            className="animate-disco-sweep-right absolute -right-24 bottom-0 h-[120vh] w-[38vw] origin-bottom opacity-30"
             style={{
               background:
-                'linear-gradient(to top, rgba(34,211,238,0.6), rgba(236,72,153,0.25), transparent 72%)',
-            }}
-          />
-          <div
-            className="animate-pulse absolute inset-0 opacity-20"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 25%, rgba(255,202,98,0.45), transparent 55%)',
+                'linear-gradient(to top, rgba(34,211,238,0.5), rgba(236,72,153,0.2), transparent 72%)',
             }}
           />
         </div>
       )}
 
-      <div
-        className="absolute inset-0 opacity-[0.06]"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 1px 1px, rgba(255, 240, 200, 0.8) 1px, transparent 0)',
-          backgroundSize: '44px 44px',
-        }}
-      />
-
       {STARS.map((s) => (
         <span
           key={s.id}
-          className="animate-twinkle-star absolute rounded-full bg-[#FFF7E2]"
+          className={`animate-twinkle-star absolute rounded-full bg-[#FFF7E2] ${
+            s.id % 2 === 1 ? 'hidden sm:block' : ''
+          }`}
           style={{
             left: `${s.x}%`,
             top: `${s.y}%`,
             width: `${s.size}px`,
             height: `${s.size}px`,
-            boxShadow: s.size >= 3 ? '0 0 8px rgba(255, 232, 168, 0.9)' : 'none',
             animationDuration: `${s.duration}s`,
             animationDelay: `${s.delay}s`,
           }}
@@ -113,7 +87,7 @@ export function RooftopAtmosphere({ theme, discoMode = false }: RooftopAtmospher
           className="relative h-14 w-14 rounded-full"
           style={{
             background: 'radial-gradient(circle at 35% 35%, #FFF8DF 0%, #FFD67A 72%, #E5A93D 100%)',
-            boxShadow: '0 0 42px rgba(255, 214, 122, 0.45), 0 0 90px rgba(255, 192, 92, 0.22)',
+            boxShadow: '0 0 40px rgba(255, 214, 122, 0.42)',
           }}
         >
           <div
@@ -126,7 +100,9 @@ export function RooftopAtmosphere({ theme, discoMode = false }: RooftopAtmospher
       {LANTERNS.map((l) => (
         <div
           key={l.id}
-          className="animate-lantern-rise absolute bottom-0"
+          className={`animate-lantern-rise absolute bottom-0 will-change-transform ${
+            l.id % 2 === 1 ? 'hidden sm:block' : ''
+          }`}
           style={{
             left: `${l.left}%`,
             animationDuration: `${l.duration}s`,
@@ -140,18 +116,16 @@ export function RooftopAtmosphere({ theme, discoMode = false }: RooftopAtmospher
               height: `${l.size * 1.25}px`,
               background:
                 'radial-gradient(circle at 50% 62%, #FFF3C4 0%, #FFAE47 58%, #E45E27 100%)',
-              boxShadow: `0 0 ${l.size}px rgba(255, 166, 62, 0.65), 0 0 ${l.size * 2}px rgba(255, 118, 45, 0.35)`,
+              boxShadow: `0 0 ${l.size}px rgba(255, 166, 62, 0.55)`,
             }}
-          >
-            <div className="mx-auto h-1.5 w-2 translate-y-2 rounded-full bg-white/80 blur-[1px]" />
-          </div>
+          />
         </div>
       ))}
 
       <svg
         viewBox="0 0 1440 210"
         preserveAspectRatio="none"
-        className="absolute inset-x-0 bottom-0 h-[135px] w-full sm:h-[180px]"
+        className="absolute inset-x-0 bottom-0 h-[130px] w-full sm:h-[180px]"
       >
         <path
           d="M900 185 Q1060 32 1220 185"

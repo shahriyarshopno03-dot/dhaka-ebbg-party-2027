@@ -10,6 +10,7 @@ interface MidnightShowOverlayProps {
   onSpellWord: (word: string) => void;
   onLaunchBomb: () => void;
   onLaunchPotka: () => void;
+  onLaunchFireFalls: () => void;
   onClose: () => void;
 }
 
@@ -20,6 +21,7 @@ export function MidnightShowOverlay({
   onSpellWord,
   onLaunchBomb,
   onLaunchPotka,
+  onLaunchFireFalls,
   onClose,
 }: MidnightShowOverlayProps) {
   const [customWord, setCustomWord] = useState('');
@@ -51,8 +53,29 @@ export function MidnightShowOverlay({
   return (
     <div
       data-no-firework="false"
-      className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#06091A]/75 backdrop-blur-[2px]"
+      className="fixed inset-0 z-40 flex flex-col items-center justify-center overflow-hidden bg-[#06091A]/75"
     >
+      {/* Gliding Sky Celebration Plane Towing HAPPY NEW YEAR 2027 Banner */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed left-0 top-14 z-50 sm:top-20 animate-plane-fly"
+      >
+        <div className="flex items-center">
+          <div className="flex items-center gap-2 rounded-l-lg rounded-r-sm border border-gold/75 bg-gradient-to-r from-[#2B1206]/95 via-[#4A1C0A]/95 to-[#1F0F06]/95 px-3.5 py-1.5 shadow-[0_0_24px_rgba(255,202,98,0.45)]">
+            <span className="text-xs font-black tracking-[0.14em] text-gold sm:text-sm">
+              HAPPY NEW YEAR 2027
+            </span>
+            <span className="text-[10px] font-bold text-amber-200/90 sm:text-xs">
+              • DHAKA E-BBQ!
+            </span>
+          </div>
+          <div className="h-[2px] w-7 bg-gold/80 sm:w-10" />
+          <span className="inline-block -rotate-3 text-2xl drop-shadow-[0_0_12px_rgba(255,202,98,0.75)] sm:text-3xl">
+            ✈️
+          </span>
+        </div>
+      </div>
+
       {/* Centerpiece celebration fades out briefly so sky-spelled firework letters pop clearly */}
       <div
         className={`pointer-events-none flex flex-col items-center px-4 text-center transition-opacity duration-500 ${
@@ -73,14 +96,14 @@ export function MidnightShowOverlay({
           </span>
         </p>
         <p className="mt-2 text-xs text-slateMuted">
-          Tap anywhere in the sky, drop a Chocolate Bomb, or spell your name in golden fireworks!
+          Tap anywhere in the sky, trigger Golden Fire Falls, drop a Chocolate Bomb, or spell your name!
         </p>
       </div>
 
       {/* Bottom-center Sky Fireworks Controller */}
       <div
         data-no-firework="true"
-        className="fixed bottom-5 left-1/2 z-50 flex w-[calc(100%-24px)] max-w-xl -translate-x-1/2 flex-col gap-2.5 rounded-2xl border border-gold/40 bg-[#0A0E1C]/95 p-3 shadow-[0_16px_50px_rgba(0,0,0,0.7)] backdrop-blur-xl sm:p-3.5"
+        className="fixed bottom-5 left-1/2 z-50 flex w-[calc(100%-24px)] max-w-xl -translate-x-1/2 flex-col gap-2.5 rounded-2xl border border-gold/40 bg-[#0A0E1C]/95 p-3 shadow-[0_16px_50px_rgba(0,0,0,0.7)] sm:p-3.5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -97,6 +120,13 @@ export function MidnightShowOverlay({
                 {w}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={onLaunchFireFalls}
+              className="rounded-full border border-yellow-300/70 bg-gradient-to-r from-[#B45309] to-[#EAB308] px-2.5 py-1 text-[11px] font-extrabold text-[#1A1002] transition hover:brightness-110 active:scale-95"
+            >
+              ✨ Fire Falls
+            </button>
             <button
               type="button"
               onClick={onLaunchBomb}
