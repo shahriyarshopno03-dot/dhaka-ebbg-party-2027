@@ -1,6 +1,12 @@
 import { promises as fs } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import type {
+  ChatMessage,
+  ChatReactKey,
+  ChatReplyRef,
+  ChatStickerId,
+  FeastItemId,
+  FeastStats,
   GuestEntry,
   LanternWish,
   PartyRole,
@@ -13,6 +19,7 @@ import type {
 } from './types';
 import {
   DEFAULT_BATASH_COUNT,
+  DEFAULT_FEAST_STATS,
   DEFAULT_POLL_VOTES,
   DEFAULT_REACTIONS,
   PARTY_ROLES,
@@ -109,6 +116,62 @@ const SEED_DEDICATIONS: SongDedication[] = [
   },
 ];
 
+const SEED_CHAT_MESSAGES: ChatMessage[] = [
+  {
+    id: 'seed-chat-1',
+    senderName: 'Swapnil',
+    senderTier: 'aiub-vip',
+    senderPassCode: 'AIUB-VIP-0001',
+    senderRole: 'Grill Master',
+    senderDept: 'Host • CSE',
+    text: 'Shobai chole asho! 31st Night Dhaka E-BBQ LIVE — Hookah Bar chalao, pet bhore khao & chat koro! 🔥🎆',
+    reactions: { fire: 14, laugh: 3, heart: 19, chicken: 8, boom: 7 },
+    createdAt: '2026-12-31T14:20:00.000Z',
+  },
+  {
+    id: 'seed-chat-2',
+    senderName: 'Nusrat Jahan',
+    senderTier: 'aiub-vip',
+    senderPassCode: 'AIUB-VIP-0018',
+    senderRole: 'Vibe Coordinator',
+    senderDept: 'EEE • AIUB',
+    text: 'Jara age pass niso tara refresh dilei নাম auto live list-e chole ashbe! Cholo 2027 blast kori 👑',
+    reactions: { fire: 9, laugh: 2, heart: 11, chicken: 4, boom: 5 },
+    createdAt: '2026-12-31T14:35:00.000Z',
+  },
+  {
+    id: 'seed-chat-3',
+    senderName: 'Rafi Ahmed',
+    senderTier: 'standard',
+    senderPassCode: 'EBBQ-0092',
+    senderRole: 'Only Here to Eat',
+    stickerId: 'leg-piece',
+    reactions: { fire: 6, laugh: 12, heart: 4, chicken: 17, boom: 2 },
+    createdAt: '2026-12-31T14:48:00.000Z',
+  },
+  {
+    id: 'seed-chat-4',
+    senderName: 'Zarif Hasan',
+    senderTier: 'standard',
+    senderPassCode: 'EBBQ-0104',
+    senderRole: 'Chanda Baki',
+    text: 'Koyla full lal! Chanda bKash server down tai virtual chocolate bomb futacchi 😂💣',
+    reactions: { fire: 8, laugh: 15, heart: 3, chicken: 5, boom: 10 },
+    createdAt: '2026-12-31T14:58:00.000Z',
+  },
+  {
+    id: 'seed-chat-5',
+    senderName: 'Tasnim Tabassum',
+    senderTier: 'aiub-vip',
+    senderPassCode: 'AIUB-VIP-0039',
+    senderRole: 'Rooftop DJ',
+    senderDept: 'BBA • AIUB',
+    text: 'Feast Table theke 3ta paratha ar 2ta Naga wings kheye fellam already 😭🔥 Happy New Year 2027 everyone!',
+    reactions: { fire: 11, laugh: 6, heart: 14, chicken: 9, boom: 8 },
+    createdAt: '2026-12-31T15:08:00.000Z',
+  },
+];
+
 interface PersistedState {
   guests: GuestEntry[];
   vipCount: number;
@@ -121,6 +184,8 @@ interface PersistedState {
   pollDeviceVotes: Record<string, Record<string, string>>;
   wishes: RooftopWish[];
   dedications: SongDedication[];
+  chatMessages: ChatMessage[];
+  feastStats: FeastStats;
 }
 
 const LOCAL_FILE = '/tmp/dhaka-ebbg-2027-state.json';
@@ -128,6 +193,17 @@ const KV_KEY = 'dhaka-ebbg-2027:state:v1';
 const VALID_ROLES = new Set<string>(PARTY_ROLES.map((r) => r.id));
 const VALID_REACTIONS = new Set<ReactionKey>(['fire', 'chicken', 'boom', 'vibe', 'drinks']);
 const VALID_WISH_COLORS = new Set<WishColor>(['gold', 'ember', 'cyan', 'rose']);
+const VALID_CHAT_REACTS = new Set<ChatReactKey>(['fire', 'laugh', 'heart', 'chicken', 'boom']);
+const VALID_FEAST_ITEMS = new Set<FeastItemId>([
+  'leg',
+  'wings',
+  'paratha',
+  'kebab',
+  'chutney',
+  'salad',
+  'drink',
+  'cake',
+]);
 
 let memoryCache: PersistedState | null = null;
 
@@ -152,6 +228,8 @@ function defaultState(): PersistedState {
     pollDeviceVotes: {},
     wishes: SEED_WISHES.map((w) => ({ ...w })),
     dedications: SEED_DEDICATIONS.map((d) => ({ ...d })),
+    chatMessages: SEED_CHAT_MESSAGES.map((m) => ({ ...m, reactions: { ...m.reactions } })),
+    feastStats: { totalServed: DEFAULT_FEAST_STATS.totalServed, items: { ...DEFAULT_FEAST_STATS.items } },
   };
 }
 
@@ -236,6 +314,17 @@ function normalizeState(parsed: Partial<PersistedState>): PersistedState {
       Array.isArray(parsed.dedications) && parsed.dedications.length
         ? parsed.dedications
         : fallback.dedications,
+    chatMessages:
+      Array.isArray(parsed.chatMessages) && parsed.chatMessages.length
+        ? parsed.chatMessages
+        : fallback.chatMessages,
+    feastStats:
+      parsed.feastStats && typeof parsed.feastStats.totalServed === 'number'
+        ? {
+            totalServed: parsed.feastStats.totalServed,
+            items: { ...DEFAULT_FEAST_STATS.items, ...(parsed.feastStats.items || {}) },
+          }
+        : fallback.feastStats,
   };
 }
 
@@ -787,3 +876,281 @@ export async function addDedication(input: {
   await writeState(state);
   return { dedication, dedications: state.dedications };
 }
+
+// ---- SYNC EARLIER PASS HOLDERS ----
+export interface SyncGuestInput {
+  deviceId?: string;
+  tier: PassTier;
+  name: string;
+  location?: string;
+  department?: string;
+  role?: string;
+  shoutout?: string;
+  passCode?: string;
+  joinedAt?: string;
+  isAiubStudent?: boolean;
+}
+
+export async function syncExistingGuest(input: SyncGuestInput) {
+  const cloud = await cloudFetch<{
+    synced?: boolean;
+    alreadySynced?: boolean;
+    guest?: GuestEntry;
+    totalCount?: number;
+    vipCount?: number;
+    nextVipCode?: string;
+    nextStandardCode?: string;
+    error?: string;
+  }>('/guests/sync', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+
+  if (cloud.status === 400) {
+    throw new Error(cloud.data?.error || 'Please enter your name to sync your pass.');
+  }
+  if ((cloud.status === 200 || cloud.status === 201) && cloud.data?.guest) {
+    return {
+      synced: true,
+      alreadySynced: Boolean(cloud.data.alreadySynced),
+      guest: cloud.data.guest,
+      totalCount: cloud.data.totalCount || INITIAL_VIP_TOTAL + INITIAL_STANDARD_TOTAL + 1,
+      vipCount: cloud.data.vipCount ?? INITIAL_VIP_TOTAL,
+      nextVipCode: cloud.data.nextVipCode || formatVipCode(INITIAL_VIP_TOTAL + 1),
+      nextStandardCode: cloud.data.nextStandardCode || formatStandardCode(INITIAL_STANDARD_TOTAL + 1),
+    };
+  }
+
+  // Fallback local/KV
+  const state = await readState();
+  const name = (input.name || '').trim().replace(/\s+/g, ' ').slice(0, 32);
+  if (!name) throw new Error('Please enter your name to sync your pass.');
+  const tier: PassTier = input.tier === 'aiub-vip' ? 'aiub-vip' : 'standard';
+  const existing = state.guests.find(
+    (g) => g.name.toLowerCase() === name.toLowerCase() && g.tier === tier
+  );
+  if (existing) {
+    if (input.deviceId) state.devicePassMap[input.deviceId] = existing.id;
+    await writeState(state);
+    return {
+      synced: true,
+      alreadySynced: true,
+      guest: existing,
+      totalCount: state.vipCount + state.standardCount,
+      vipCount: state.vipCount,
+      nextVipCode: formatVipCode(state.vipCount + 1),
+      nextStandardCode: formatStandardCode(state.standardCount + 1),
+    };
+  }
+
+  const locationRaw = (input.location || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  const role: PartyRole = VALID_ROLES.has(input.role || '')
+    ? (input.role as PartyRole)
+    : tier === 'aiub-vip'
+      ? 'Grill Master'
+      : 'Only Here to Eat';
+  let passCode = (input.passCode || '').trim().toUpperCase();
+  if (tier === 'aiub-vip') {
+    state.vipCount += 1;
+    if (!passCode.startsWith('AIUB-VIP-')) passCode = formatVipCode(state.vipCount);
+  } else {
+    state.standardCount += 1;
+    if (!passCode.startsWith('EBBQ-')) passCode = formatStandardCode(state.standardCount);
+  }
+  const guest: GuestEntry = {
+    id: `guest-${randomUUID().slice(0, 8)}`,
+    passCode,
+    tier,
+    name,
+    location: locationRaw || (tier === 'aiub-vip' ? 'AIUB Campus, Kuratoli' : 'Dhaka'),
+    department: tier === 'aiub-vip' && input.department ? input.department.trim().slice(0, 28) : undefined,
+    role,
+    shoutout: (input.shoutout || '').trim().slice(0, 90),
+    cheers: 1,
+    joinedAt: input.joinedAt || new Date().toISOString(),
+    isAiubStudent: tier === 'aiub-vip' ? true : undefined,
+    isLive: true,
+  };
+  state.guests = [guest, ...state.guests].slice(0, 150);
+  if (input.deviceId) state.devicePassMap[input.deviceId] = guest.id;
+  await writeState(state);
+  return {
+    synced: true,
+    alreadySynced: false,
+    guest,
+    totalCount: state.vipCount + state.standardCount,
+    vipCount: state.vipCount,
+    nextVipCode: formatVipCode(state.vipCount + 1),
+    nextStandardCode: formatStandardCode(state.standardCount + 1),
+  };
+}
+
+// ---- LIVE ROOFTOP CHAT ----
+function mergeSeedChatWithCloud(
+  cloudMessages: ChatMessage[],
+  seedReactions: Record<string, Partial<Record<ChatReactKey, number>>> = {}
+): ChatMessage[] {
+  const seeded = SEED_CHAT_MESSAGES.map((m) => {
+    const bonus = seedReactions[m.id] || {};
+    return {
+      ...m,
+      reactions: {
+        fire: m.reactions.fire + Number(bonus.fire || 0),
+        laugh: m.reactions.laugh + Number(bonus.laugh || 0),
+        heart: m.reactions.heart + Number(bonus.heart || 0),
+        chicken: m.reactions.chicken + Number(bonus.chicken || 0),
+        boom: m.reactions.boom + Number(bonus.boom || 0),
+      },
+    };
+  });
+  const seen = new Set<string>();
+  const combined = [...seeded, ...cloudMessages].filter((m) => {
+    if (seen.has(m.id)) return false;
+    seen.add(m.id);
+    return true;
+  });
+  combined.sort((a, b) => Date.parse(a.createdAt || '') - Date.parse(b.createdAt || ''));
+  return combined.slice(-90);
+}
+
+export async function getChatPayload(): Promise<{ messages: ChatMessage[]; storageMode: 'cloud' | 'local' }> {
+  const cloud = await cloudFetch<{
+    messages?: ChatMessage[];
+    seedReactions?: Record<string, Partial<Record<ChatReactKey, number>>>;
+  }>('/chat');
+  if (cloud.ok && cloud.data && Array.isArray(cloud.data.messages)) {
+    return {
+      messages: mergeSeedChatWithCloud(cloud.data.messages, cloud.data.seedReactions || {}),
+      storageMode: 'cloud',
+    };
+  }
+  const state = await readState();
+  return { messages: state.chatMessages.slice(-90), storageMode: 'local' };
+}
+
+export async function postChatMessage(input: {
+  senderName: string;
+  senderTier: PassTier;
+  senderPassCode: string;
+  senderRole: PartyRole;
+  senderDept?: string;
+  text?: string;
+  stickerId?: ChatStickerId;
+  replyTo?: ChatReplyRef;
+}) {
+  const cloud = await cloudFetch<{
+    message?: ChatMessage;
+    messages?: ChatMessage[];
+    seedReactions?: Record<string, Partial<Record<ChatReactKey, number>>>;
+    error?: string;
+  }>('/chat', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  if (cloud.status === 400) throw new Error(cloud.data?.error || 'Write a message or pick a sticker!');
+  if (cloud.ok && cloud.data?.message && Array.isArray(cloud.data.messages)) {
+    return {
+      message: cloud.data.message,
+      messages: mergeSeedChatWithCloud(cloud.data.messages, cloud.data.seedReactions || {}),
+    };
+  }
+  const text = (input.text || '').trim().slice(0, 240);
+  if (!text && !input.stickerId) {
+    throw new Error('Write a message or pick a sticker first!');
+  }
+  const msg: ChatMessage = {
+    id: `msg-${randomUUID().slice(0, 8)}`,
+    senderName: (input.senderName || '').trim().slice(0, 32) || 'Guest',
+    senderTier: input.senderTier === 'aiub-vip' ? 'aiub-vip' : 'standard',
+    senderPassCode: (input.senderPassCode || '').trim().slice(0, 24),
+    senderRole: input.senderRole,
+    senderDept: input.senderDept,
+    ...(text ? { text } : {}),
+    ...(input.stickerId ? { stickerId: input.stickerId } : {}),
+    ...(input.replyTo ? { replyTo: input.replyTo } : {}),
+    reactions: { fire: 0, laugh: 0, heart: 0, chicken: 0, boom: 0 },
+    createdAt: new Date().toISOString(),
+  };
+  const state = await readState();
+  state.chatMessages = [...state.chatMessages, msg].slice(-90);
+  await writeState(state);
+  return { message: msg, messages: state.chatMessages };
+}
+
+export async function reactToChatMessage(id: string, emojiKey: ChatReactKey) {
+  if (!VALID_CHAT_REACTS.has(emojiKey)) throw new Error('Invalid reaction.');
+  const cloud = await cloudFetch<{
+    id?: string;
+    emojiKey?: ChatReactKey;
+    reactions?: Record<ChatReactKey, number>;
+  }>('/chat/react', {
+    method: 'PATCH',
+    body: JSON.stringify({ id, emojiKey }),
+  });
+  if (cloud.ok && cloud.data?.reactions) {
+    if (id.startsWith('seed-chat-')) {
+      const seed = SEED_CHAT_MESSAGES.find((m) => m.id === id);
+      if (seed) {
+        return {
+          id,
+          reactions: {
+            fire: seed.reactions.fire + Number(cloud.data.reactions.fire || 0),
+            laugh: seed.reactions.laugh + Number(cloud.data.reactions.laugh || 0),
+            heart: seed.reactions.heart + Number(cloud.data.reactions.heart || 0),
+            chicken: seed.reactions.chicken + Number(cloud.data.reactions.chicken || 0),
+            boom: seed.reactions.boom + Number(cloud.data.reactions.boom || 0),
+          },
+        };
+      }
+    }
+    return { id, reactions: cloud.data.reactions };
+  }
+  const state = await readState();
+  const target = state.chatMessages.find((m) => m.id === id);
+  if (!target) return null;
+  target.reactions[emojiKey] = Number(target.reactions[emojiKey] || 0) + 1;
+  await writeState(state);
+  return { id, reactions: target.reactions };
+}
+
+// ---- BBQ FEAST COUNTER ----
+export async function getFeastStats(): Promise<FeastStats> {
+  const cloud = await cloudFetch<FeastStats>('/feast');
+  if (cloud.ok && cloud.data && typeof cloud.data.totalServed === 'number') {
+    return {
+      totalServed: cloud.data.totalServed,
+      items: { ...DEFAULT_FEAST_STATS.items, ...(cloud.data.items || {}) },
+    };
+  }
+  const state = await readState();
+  return state.feastStats;
+}
+
+export async function recordFeastEat(itemId: string, count = 1): Promise<FeastStats> {
+  const cloud = await cloudFetch<FeastStats>('/feast', {
+    method: 'POST',
+    body: JSON.stringify({ itemId, count }),
+  });
+  if (cloud.ok && cloud.data && typeof cloud.data.totalServed === 'number') {
+    return {
+      totalServed: cloud.data.totalServed,
+      items: { ...DEFAULT_FEAST_STATS.items, ...(cloud.data.items || {}) },
+    };
+  }
+  const state = await readState();
+  const safeCount = Math.max(1, Math.min(6, Math.floor(count)));
+  if (itemId === 'platter') {
+    state.feastStats.totalServed += 5;
+    state.feastStats.items.leg += 1;
+    state.feastStats.items.paratha += 2;
+    state.feastStats.items.chutney += 1;
+    state.feastStats.items.drink += 1;
+  } else if (VALID_FEAST_ITEMS.has(itemId as FeastItemId)) {
+    const k = itemId as FeastItemId;
+    state.feastStats.totalServed += safeCount;
+    state.feastStats.items[k] = (state.feastStats.items[k] || 0) + safeCount;
+  }
+  await writeState(state);
+  return state.feastStats;
+}
+

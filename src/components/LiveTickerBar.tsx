@@ -8,6 +8,7 @@ interface LiveTickerBarProps {
   totalCount: number;
   vipCount: number;
   batashCount: number;
+  feastTotal?: number;
   nowPlayingTitle: string;
   isMusicPlaying: boolean;
   latestDedication?: SongDedication;
@@ -18,6 +19,7 @@ export function LiveTickerBar({
   totalCount,
   vipCount,
   batashCount,
+  feastTotal = 642,
   nowPlayingTitle,
   isMusicPlaying,
   latestDedication,
@@ -30,6 +32,9 @@ export function LiveTickerBar({
     latestDedication
       ? `💖 ${latestDedication.from} dedicated ${latestDedication.songTitle} to ${latestDedication.to}`
       : '🎶 Dedicate a Hindi or English song from the Jukebox!',
+    `💬 Live Rooftop Chat & 31st Night Stickers OPEN — join the adda!`,
+    `🍗 ${feastTotal.toLocaleString()} BBQ items eaten at the Feast Table tonight!`,
+    `💣 Drop a Chocolate Bomb or Lodi Potka from the Rooftop!`,
     latest
       ? `${latest.tier === 'aiub-vip' ? '👑' : '🔥'} ${latest.name} joined from ${latest.location} (${latest.passCode})`
       : '🔥 Rooftop gates open tonight at 11:00 PM Dhaka Time',
@@ -38,8 +43,6 @@ export function LiveTickerBar({
     latestVip
       ? `✨ AIUB VIP: ${latestVip.name} (${latestVip.department || 'AIUB'})`
       : '✨ Claim your numbered 24K Gold AIUB VIP Pass',
-    '📸 New: Make your 2027 Selfie Frame & post on the Live Neon Wish Wall!',
-    '🎡 Spin the 31st Night Dare Wheel & try the 10s Naga Challenge',
   ];
 
   return (

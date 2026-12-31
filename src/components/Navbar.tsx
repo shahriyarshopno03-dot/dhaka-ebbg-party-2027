@@ -14,14 +14,14 @@ interface NavbarProps {
   onShare: () => Promise<boolean>;
 }
 
-const NAV_ITEMS = [
+const NAV_ITEMS: { id: string; label: string; isVip?: boolean; isLive?: boolean }[] = [
   { id: 'top', label: 'Rooftop' },
+  { id: 'guests', label: 'Guests' },
+  { id: 'chat', label: 'Chat', isLive: true },
+  { id: 'feast', label: 'Feast 🍗' },
   { id: 'music', label: 'Music' },
   { id: 'grill', label: 'Kitchen' },
-  { id: 'community', label: 'Live Hub' },
   { id: 'vip-passes', label: 'VIP Passes', isVip: true },
-  { id: 'studio', label: 'Photo Booth' },
-  { id: 'guests', label: 'Guests' },
   { id: 'extras', label: 'Arcade' },
 ];
 
@@ -105,6 +105,9 @@ export function Navbar({
                 }`}
               >
                 {item.isVip && <Crown className="h-3.5 w-3.5 text-gold" />}
+                {item.isLive && (
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                )}
                 {item.label}
                 {isActive && (
                   <span className="absolute inset-x-0 -bottom-[21px] h-[2.5px] rounded-full bg-ember" />

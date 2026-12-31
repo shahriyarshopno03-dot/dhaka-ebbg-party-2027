@@ -307,3 +307,252 @@ export const DEFAULT_POLL_VOTES: Record<string, Record<string, number>> = {
   chanda: { rich: 52, cr: 34, me: 28, group: 67 },
   spot: { aiub: 63, rooftop: 54, hatirjheel: 31, blanket: 42 },
 };
+
+// ---- LIVE ROOFTOP CHAT & STICKERS ----
+export type ChatStickerId =
+  | 'leg-piece'
+  | 'koyla-lal'
+  | 'chanda-baki'
+  | 'aiub-vip'
+  | 'happy-2027'
+  | 'hookah-bar'
+  | 'hot-paratha'
+  | 'bomb-futao'
+  | 'pet-full'
+  | 'ammu-call';
+
+export type ChatReactKey = 'fire' | 'laugh' | 'heart' | 'chicken' | 'boom';
+
+export interface ChatStickerMeta {
+  id: ChatStickerId;
+  emoji: string;
+  title: string;
+  bangla: string;
+  gradient: string;
+}
+
+export const CHAT_STICKERS: ChatStickerMeta[] = [
+  {
+    id: 'leg-piece',
+    emoji: '🍗',
+    title: 'Leg Piece De!',
+    bangla: 'বড় লেগ পিসটা আমার!',
+    gradient: 'linear-gradient(135deg, #FF692D 0%, #B45309 100%)',
+  },
+  {
+    id: 'koyla-lal',
+    emoji: '🔥',
+    title: 'Koyla Full Lal',
+    bangla: 'বাতাস দাও মামা!',
+    gradient: 'linear-gradient(135deg, #DC2626 0%, #F59E0B 100%)',
+  },
+  {
+    id: 'chanda-baki',
+    emoji: '💸',
+    title: 'Chanda Baki!',
+    bangla: 'বিকাশ সার্ভার ডাউন ভাই 😂',
+    gradient: 'linear-gradient(135deg, #059669 0%, #0D9488 100%)',
+  },
+  {
+    id: 'aiub-vip',
+    emoji: '👑',
+    title: 'AIUB VIP Squad',
+    bangla: 'কুরাতোলি রয়্যাল এন্ট্রি!',
+    gradient: 'linear-gradient(135deg, #B45309 0%, #FCD34D 60%, #92400E 100%)',
+  },
+  {
+    id: 'happy-2027',
+    emoji: '🎆',
+    title: 'Happy 2027!',
+    bangla: 'শুভ নববর্ষ ২০২৭!',
+    gradient: 'linear-gradient(135deg, #1D4ED8 0%, #7C3AED 55%, #EC4899 100%)',
+  },
+  {
+    id: 'hookah-bar',
+    emoji: '🎶',
+    title: 'Hookah Bar ON',
+    bangla: 'ফুল ভলিউম চালাও!',
+    gradient: 'linear-gradient(135deg, #6D28D9 0%, #DB2777 100%)',
+  },
+  {
+    id: 'hot-paratha',
+    emoji: '🫓',
+    title: 'Gorom Paratha',
+    bangla: '২টা পরোটা + চাটনি দে!',
+    gradient: 'linear-gradient(135deg, #D97706 0%, #F59E0B 100%)',
+  },
+  {
+    id: 'bomb-futao',
+    emoji: '💣',
+    title: 'Bomb Futao!',
+    bangla: 'চকলেট বোম ফুটাও!',
+    gradient: 'linear-gradient(135deg, #991B1B 0%, #EA580C 100%)',
+  },
+  {
+    id: 'pet-full',
+    emoji: '😋',
+    title: 'Pet Full!',
+    bangla: 'একদম ১০০% স্যাটিসফায়েড!',
+    gradient: 'linear-gradient(135deg, #0284C7 0%, #10B981 100%)',
+  },
+  {
+    id: 'ammu-call',
+    emoji: '📵',
+    title: 'Ammu Calling!',
+    bangla: 'বাড়ি থেকে কল আসছে ভাই!',
+    gradient: 'linear-gradient(135deg, #BE123C 0%, #9333EA 100%)',
+  },
+];
+
+export const CHAT_REACT_META: { key: ChatReactKey; emoji: string; label: string }[] = [
+  { key: 'fire', emoji: '🔥', label: 'Fire' },
+  { key: 'laugh', emoji: '😂', label: 'Laugh' },
+  { key: 'heart', emoji: '❤️', label: 'Love' },
+  { key: 'chicken', emoji: '🍗', label: 'BBQ' },
+  { key: 'boom', emoji: '🎆', label: 'Boom' },
+];
+
+export interface ChatReplyRef {
+  id: string;
+  senderName: string;
+  preview: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  senderName: string;
+  senderTier: PassTier;
+  senderPassCode: string;
+  senderRole: PartyRole;
+  senderDept?: string;
+  text?: string;
+  stickerId?: ChatStickerId;
+  replyTo?: ChatReplyRef;
+  reactions: Record<ChatReactKey, number>;
+  createdAt: string;
+}
+
+// ---- DEDICATED BBQ FEAST STATION ----
+export type FeastItemId =
+  | 'leg'
+  | 'wings'
+  | 'paratha'
+  | 'kebab'
+  | 'chutney'
+  | 'salad'
+  | 'drink'
+  | 'cake';
+
+export interface FeastItemMeta {
+  id: FeastItemId;
+  emoji: string;
+  name: string;
+  bangla: string;
+  bellyGain: number;
+  sfxType: 'crunch' | 'sizzle' | 'sip' | 'sweet';
+  reactionBangla: string;
+  tag: string;
+}
+
+export const FEAST_ITEMS: FeastItemMeta[] = [
+  {
+    id: 'leg',
+    emoji: '🍗',
+    name: 'BBQ Chicken Leg',
+    bangla: 'বারবিকিউ লেগ পিস',
+    bellyGain: 22,
+    sfxType: 'sizzle',
+    reactionBangla: 'উফফ! একদম ধোঁয়া ওঠা জুসি লেগ পিস! 🔥',
+    tag: 'Signature',
+  },
+  {
+    id: 'wings',
+    emoji: '🌶️',
+    name: 'Naga Fire Wings',
+    bangla: 'নাগা স্পাইসি উইংস',
+    bellyGain: 16,
+    sfxType: 'sizzle',
+    reactionBangla: 'সেইরকম ঝাল লাগলো ভাই! পানি দাও! 🌶️',
+    tag: 'Spicy',
+  },
+  {
+    id: 'paratha',
+    emoji: '🫓',
+    name: 'Hot Flaky Paratha',
+    bangla: 'গরম ভাজা পরোটা',
+    bellyGain: 18,
+    sfxType: 'crunch',
+    reactionBangla: 'আরও ২টা পরোটা দাও মামা! 🫓',
+    tag: 'Hot Tawa',
+  },
+  {
+    id: 'kebab',
+    emoji: '🍢',
+    name: 'Beef Seekh Kebab',
+    bangla: 'বিফ শিক কাবাব',
+    bellyGain: 20,
+    sfxType: 'sizzle',
+    reactionBangla: 'কাবাবের স্মেল-এই ছাদ ভরে গেছে! 😋',
+    tag: 'Charcoal',
+  },
+  {
+    id: 'chutney',
+    emoji: '🥣',
+    name: 'Green Mint Chutney',
+    bangla: 'পুদিনা গ্রিন চাটনি',
+    bellyGain: 8,
+    sfxType: 'sip',
+    reactionBangla: 'এই চাটনি ছাড়া ৩১স্ট নাইট অসম্পূর্ণ! ✨',
+    tag: 'Fresh',
+  },
+  {
+    id: 'salad',
+    emoji: '🥗',
+    name: 'Onion-Lime Salad',
+    bangla: 'পেঁয়াজ-লেবু সালাদ',
+    bellyGain: 6,
+    sfxType: 'crunch',
+    reactionBangla: 'লেবু চিপে নিলাম—একদম খাসা! 🍋',
+    tag: 'Crispy',
+  },
+  {
+    id: 'drink',
+    emoji: '🥤',
+    name: 'Chilled Cold Drink',
+    bangla: 'ঠান্ডা কোল্ড ড্রিংক',
+    bellyGain: 10,
+    sfxType: 'sip',
+    reactionBangla: 'ঝাল কমে গেলো—একদম চিলড! 🧊',
+    tag: 'Ice Cold',
+  },
+  {
+    id: 'cake',
+    emoji: '🎂',
+    name: '2027 Midnight Cake',
+    bangla: '২০২৭ নিউ ইয়ার কেক',
+    bellyGain: 14,
+    sfxType: 'sweet',
+    reactionBangla: 'মিষ্টিমুখ করে ২০২৭ শুরু! শুভ নববর্ষ! 🎉',
+    tag: 'Dessert',
+  },
+];
+
+export interface FeastStats {
+  totalServed: number;
+  items: Record<FeastItemId, number>;
+}
+
+export const DEFAULT_FEAST_STATS: FeastStats = {
+  totalServed: 642,
+  items: {
+    leg: 184,
+    wings: 112,
+    paratha: 148,
+    kebab: 76,
+    chutney: 44,
+    salad: 28,
+    drink: 34,
+    cake: 16,
+  },
+};
+

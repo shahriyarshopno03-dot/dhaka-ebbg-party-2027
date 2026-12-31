@@ -8,6 +8,8 @@ interface MidnightShowOverlayProps {
   isMidnightReal: boolean;
   userName?: string;
   onSpellWord: (word: string) => void;
+  onLaunchBomb: () => void;
+  onLaunchPotka: () => void;
   onClose: () => void;
 }
 
@@ -16,6 +18,8 @@ export function MidnightShowOverlay({
   isMidnightReal,
   userName,
   onSpellWord,
+  onLaunchBomb,
+  onLaunchPotka,
   onClose,
 }: MidnightShowOverlayProps) {
   const [customWord, setCustomWord] = useState('');
@@ -47,7 +51,7 @@ export function MidnightShowOverlay({
   return (
     <div
       data-no-firework="false"
-      className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#06091A]/80 backdrop-blur-[2px]"
+      className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#06091A]/75 backdrop-blur-[2px]"
     >
       {/* Centerpiece celebration fades out briefly so sky-spelled firework letters pop clearly */}
       <div
@@ -69,7 +73,7 @@ export function MidnightShowOverlay({
           </span>
         </p>
         <p className="mt-2 text-xs text-slateMuted">
-          Tap anywhere in the sky or spell a name in golden fireworks below
+          Tap anywhere in the sky, drop a Chocolate Bomb, or spell your name in golden fireworks!
         </p>
       </div>
 
@@ -93,6 +97,20 @@ export function MidnightShowOverlay({
                 {w}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={onLaunchBomb}
+              className="rounded-full border border-red-400/65 bg-red-600/80 px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-red-500 active:scale-95"
+            >
+              💣 Bomb
+            </button>
+            <button
+              type="button"
+              onClick={onLaunchPotka}
+              className="rounded-full border border-amber-300/65 bg-amber-600/80 px-2.5 py-1 text-[11px] font-extrabold text-cream transition hover:bg-amber-500 active:scale-95"
+            >
+              🧨 Potka
+            </button>
           </div>
 
           <button

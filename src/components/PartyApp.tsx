@@ -4,11 +4,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Flame, Music2, X } from 'lucide-react';
 import {
   DEFAULT_BATASH_COUNT,
+  DEFAULT_FEAST_STATS,
   DEFAULT_POLL_VOTES,
   DEFAULT_REACTIONS,
   GIFT_TREAT_ITEMS,
   POLL_QUESTIONS,
   ROOFTOP_THEMES,
+  type ChatMessage,
+  type ChatReactKey,
+  type ChatReplyRef,
+  type ChatStickerId,
+  type FeastItemId,
+  type FeastStats,
   type FortuneResult,
   type GiftTreatData,
   type GiftTreatItemId,
@@ -51,6 +58,8 @@ import { HeroSection } from './HeroSection';
 import { RooftopJukebox, type JukeboxControlHandle } from './RooftopJukebox';
 import { FloatingMiniPlayer } from './FloatingMiniPlayer';
 import { InteractiveGrillSection } from './InteractiveGrillSection';
+import { BbqFeastSection } from './BbqFeastSection';
+import { RooftopChatSection } from './RooftopChatSection';
 import { CommunityHubSection } from './CommunityHubSection';
 import { TimeLockedDropsSection } from './TimeLockedDropsSection';
 import { PassStationSection } from './PassStationSection';
@@ -105,12 +114,69 @@ const FALLBACK_WISHES: RooftopWish[] = [
   },
 ];
 
+const FALLBACK_CHAT_MESSAGES: ChatMessage[] = [
+  {
+    id: 'seed-chat-1',
+    senderName: 'Swapnil',
+    senderTier: 'aiub-vip',
+    senderPassCode: 'AIUB-VIP-0001',
+    senderRole: 'Grill Master',
+    senderDept: 'Host • CSE',
+    text: 'Shobai chole asho! 31st Night Dhaka E-BBQ LIVE — Hookah Bar chalao, pet bhore khao & chat koro! 🔥🎆',
+    reactions: { fire: 14, laugh: 3, heart: 19, chicken: 8, boom: 7 },
+    createdAt: '2026-12-31T14:20:00.000Z',
+  },
+  {
+    id: 'seed-chat-2',
+    senderName: 'Nusrat Jahan',
+    senderTier: 'aiub-vip',
+    senderPassCode: 'AIUB-VIP-0018',
+    senderRole: 'Vibe Coordinator',
+    senderDept: 'EEE • AIUB',
+    text: 'Jara age pass niso tara refresh dilei নাম auto live list-e chole ashbe! Cholo 2027 blast kori 👑',
+    reactions: { fire: 9, laugh: 2, heart: 11, chicken: 4, boom: 5 },
+    createdAt: '2026-12-31T14:35:00.000Z',
+  },
+  {
+    id: 'seed-chat-3',
+    senderName: 'Rafi Ahmed',
+    senderTier: 'standard',
+    senderPassCode: 'EBBQ-0092',
+    senderRole: 'Only Here to Eat',
+    stickerId: 'leg-piece',
+    reactions: { fire: 6, laugh: 12, heart: 4, chicken: 17, boom: 2 },
+    createdAt: '2026-12-31T14:48:00.000Z',
+  },
+  {
+    id: 'seed-chat-4',
+    senderName: 'Zarif Hasan',
+    senderTier: 'standard',
+    senderPassCode: 'EBBQ-0104',
+    senderRole: 'Chanda Baki',
+    text: 'Koyla full lal! Chanda bKash server down tai virtual chocolate bomb futacchi 😂💣',
+    reactions: { fire: 8, laugh: 15, heart: 3, chicken: 5, boom: 10 },
+    createdAt: '2026-12-31T14:58:00.000Z',
+  },
+  {
+    id: 'seed-chat-5',
+    senderName: 'Tasnim Tabassum',
+    senderTier: 'aiub-vip',
+    senderPassCode: 'AIUB-VIP-0039',
+    senderRole: 'Rooftop DJ',
+    senderDept: 'BBA • AIUB',
+    text: 'Feast Table theke 3ta paratha ar 2ta Naga wings kheye fellam already 😭🔥 Happy New Year 2027 everyone!',
+    reactions: { fire: 11, laugh: 6, heart: 14, chicken: 9, boom: 8 },
+    createdAt: '2026-12-31T15:08:00.000Z',
+  },
+];
+
 export function PartyApp() {
   const skyRef = useRef<FireworksSkyHandle | null>(null);
   const jukeboxControlRef = useRef<JukeboxControlHandle | null>(null);
   const autoFiredMidnight = useRef(false);
   const deviceIdRef = useRef('');
   const lockedPassRef = useRef<GuestEntry | null>(null);
+  const autoSyncedRef = useRef(false);
 
   const [demoOffsetMs, setDemoOffsetMs] = useState(0);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -139,6 +205,10 @@ export function PartyApp() {
   const [polls, setPolls] = useState<PollsResponse>(() => defaultPollsState());
   const [wishes, setWishes] = useState<RooftopWish[]>(FALLBACK_WISHES);
   const [dedications, setDedications] = useState<SongDedication[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(FALLBACK_CHAT_MESSAGES);
+  const [chatSending, setChatSending] = useState(false);
+  const [chatSoundEnabled, setChatSoundEnabled] = useState(true);
+  const [feastStats, setFeastStats] = useState<FeastStats>(DEFAULT_FEAST_STATS);
 
   // Jukebox meta synced upward for Navbar, LiveTickerBar, and FloatingMiniPlayer
   const [musicMeta, setMusicMeta] = useState({
@@ -197,6 +267,20 @@ export function PartyApp() {
     showToast(`Theme: ${next.name} (${next.banglaLabel})`);
   };
 
+  const syncChat = useCallback(async () => {
+    try {
+      const res = await fetch('/api/chat', { cache: 'no-store' });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = (await res.json()) as { messages?: ChatMessage[] };
+        if (Array.isArray(data.messages)) {
+          setChatMessages(data.messages);
+        }
+      }
+    } catch {
+      // keep existing chat state
+    }
+  }, []);
+
   const syncLiveData = useCallback(async (showSpinner = false) => {
     if (showSpinner) setRefreshingGuests(true);
     const activeDev = deviceIdRef.current;
@@ -209,37 +293,110 @@ export function PartyApp() {
       if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
         const data = (await res.json()) as GuestsResponse;
         setStorageMode(data.storageMode || 'cloud');
-        const serverLocked = data.myPass || localLocked;
-        if (serverLocked) {
-          setLockedPass(serverLocked);
-          lockedPassRef.current = serverLocked;
-          saveLockedLocalPass(serverLocked);
+
+        // Auto-recover earlier localStorage pass holders who claimed before cloud DB went live!
+        const alreadyInCloud =
+          Boolean(data.myPass) ||
+          Boolean(
+            localLocked &&
+              data.guests.some(
+                (g) =>
+                  g.isLive &&
+                  (g.id === localLocked.id ||
+                    (g.name.toLowerCase() === localLocked.name.toLowerCase() &&
+                      g.tier === localLocked.tier))
+              )
+          );
+
+        if (
+          data.storageMode === 'cloud' &&
+          localLocked &&
+          !alreadyInCloud &&
+          !autoSyncedRef.current
+        ) {
+          autoSyncedRef.current = true;
+          try {
+            const syncRes = await fetch('/api/guests/sync', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                deviceId: activeDev,
+                tier: localLocked.tier,
+                name: localLocked.name,
+                location: localLocked.location,
+                department: localLocked.department,
+                role: localLocked.role,
+                shoutout: localLocked.shoutout,
+                passCode: localLocked.passCode,
+                joinedAt: localLocked.joinedAt,
+                isAiubStudent: localLocked.isAiubStudent,
+              }),
+            });
+            if (syncRes.ok) {
+              const syncData = (await syncRes.json()) as {
+                guest?: GuestEntry;
+                totalCount?: number;
+                vipCount?: number;
+                nextVipCode?: string;
+                nextStandardCode?: string;
+              };
+              if (syncData.guest) {
+                setLockedPass(syncData.guest);
+                lockedPassRef.current = syncData.guest;
+                saveLockedLocalPass(syncData.guest);
+                setGuests(mergeGuests(data.guests, [syncData.guest]));
+                if (syncData.totalCount) setTotalCount(syncData.totalCount);
+                if (syncData.vipCount !== undefined) setVipCount(syncData.vipCount);
+                if (syncData.nextVipCode) setNextVipCode(syncData.nextVipCode);
+                if (syncData.nextStandardCode) setNextStandardCode(syncData.nextStandardCode);
+                showToast('✓ Your earlier pass is now LIVE for everyone!');
+                setLastSyncedLabel(
+                  new Date().toLocaleTimeString('en-US', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  })
+                );
+              }
+            }
+          } catch {
+            // allow retry on next poll if offline
+            autoSyncedRef.current = false;
+          }
+        } else {
+          const serverLocked = data.myPass || localLocked;
+          if (serverLocked) {
+            setLockedPass(serverLocked);
+            lockedPassRef.current = serverLocked;
+            saveLockedLocalPass(serverLocked);
+          }
+          const extras = serverLocked ? [serverLocked] : localExtras;
+          setGuests(mergeGuests(data.guests, extras));
+          setTotalCount(data.totalCount);
+          setVipCount(data.vipCount);
+          setNextVipCode(data.nextVipCode);
+          setNextStandardCode(data.nextStandardCode);
+          setLastSyncedLabel(
+            new Date().toLocaleTimeString('en-US', {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+            })
+          );
         }
-        const extras = serverLocked ? [serverLocked] : localExtras;
-        setGuests(mergeGuests(data.guests, extras));
-        setTotalCount(data.totalCount);
-        setVipCount(data.vipCount);
-        setNextVipCode(data.nextVipCode);
-        setNextStandardCode(data.nextStandardCode);
-        setLastSyncedLabel(
-          new Date().toLocaleTimeString('en-US', {
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-          })
-        );
       }
     } catch {
       if (localExtras.length) setGuests((prev) => mergeGuests(prev, localExtras));
     }
 
     try {
-      const [lRes, rRes, pRes, wRes, dRes] = await Promise.all([
+      const [lRes, rRes, pRes, wRes, dRes, fRes] = await Promise.all([
         fetch('/api/lanterns', { cache: 'no-store' }),
         fetch('/api/reactions', { cache: 'no-store' }),
         fetch(`/api/polls${qs}`, { cache: 'no-store' }),
         fetch('/api/wishes', { cache: 'no-store' }),
         fetch('/api/dedications', { cache: 'no-store' }),
+        fetch('/api/feast', { cache: 'no-store' }),
       ]);
 
       if (lRes.ok && (lRes.headers.get('content-type') || '').includes('application/json')) {
@@ -269,12 +426,16 @@ export function PartyApp() {
         const dData = (await dRes.json()) as { dedications?: SongDedication[] };
         if (Array.isArray(dData.dedications)) setDedications(dData.dedications);
       }
+      if (fRes.ok && (fRes.headers.get('content-type') || '').includes('application/json')) {
+        const fData = (await fRes.json()) as FeastStats;
+        if (typeof fData.totalServed === 'number') setFeastStats(fData);
+      }
     } catch {
       // keep existing live UI state
     } finally {
       if (showSpinner) setRefreshingGuests(false);
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -342,6 +503,7 @@ export function PartyApp() {
     }
 
     void syncLiveData(false);
+    void syncChat();
 
     // 8-second live cloud sync while tab is visible so EVERY friend sees new names automatically!
     const liveTimer = window.setInterval(() => {
@@ -350,8 +512,18 @@ export function PartyApp() {
       }
     }, 8000);
 
-    return () => window.clearInterval(liveTimer);
-  }, [syncLiveData]);
+    // 4-second live chat sync so rooftop conversation feels instant!
+    const chatTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncChat();
+      }
+    }, 4000);
+
+    return () => {
+      window.clearInterval(liveTimer);
+      window.clearInterval(chatTimer);
+    };
+  }, [syncLiveData, syncChat]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -736,6 +908,179 @@ export function PartyApp() {
     showToast(`🎶 Dedicated ${input.songTitle} to ${input.to}!`);
   };
 
+  const handleManualSyncEarlierPass = async (input: {
+    name: string;
+    tier: 'standard' | 'aiub-vip';
+    location: string;
+    passCode?: string;
+    shoutout?: string;
+  }): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/guests/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          deviceId: deviceIdRef.current || deviceId,
+          ...input,
+        }),
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('application/json')) {
+        const data = (await res.json()) as {
+          guest?: GuestEntry;
+          alreadySynced?: boolean;
+          totalCount?: number;
+          vipCount?: number;
+          nextVipCode?: string;
+          nextStandardCode?: string;
+        };
+        if (data.guest) {
+          setLockedPass(data.guest);
+          lockedPassRef.current = data.guest;
+          saveLockedLocalPass(data.guest);
+          setGuests((prev) => mergeGuests(prev, [data.guest!]));
+          if (data.totalCount) setTotalCount(data.totalCount);
+          if (data.vipCount !== undefined) setVipCount(data.vipCount);
+          if (data.nextVipCode) setNextVipCode(data.nextVipCode);
+          if (data.nextStandardCode) setNextStandardCode(data.nextStandardCode);
+          showToast(
+            data.alreadySynced
+              ? `✓ Found & linked ${data.guest.name} (${data.guest.passCode})!`
+              : `✓ Synced ${data.guest.name} to Live Guest List!`
+          );
+          audioEngine.playPassStamp();
+          return true;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    showToast('Could not sync right now — please try again.');
+    return false;
+  };
+
+  const handleSendChatMessage = async (payload: {
+    text?: string;
+    stickerId?: ChatStickerId;
+    replyTo?: ChatReplyRef;
+  }): Promise<boolean> => {
+    const sender = lockedPassRef.current || lockedPass;
+    if (!sender) {
+      openClaim('standard');
+      return false;
+    }
+    setChatSending(true);
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          senderName: sender.name,
+          senderTier: sender.tier,
+          senderPassCode: sender.passCode,
+          senderRole: sender.role,
+          senderDept: sender.department,
+          ...payload,
+        }),
+      });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = (await res.json()) as { messages?: ChatMessage[] };
+        if (Array.isArray(data.messages)) {
+          setChatMessages(data.messages);
+          if (chatSoundEnabled) audioEngine.playChatPop();
+          return true;
+        }
+      }
+    } catch {
+      // optimistic fallback below
+    } finally {
+      setChatSending(false);
+    }
+
+    const optimistic: ChatMessage = {
+      id: `local-msg-${Date.now()}`,
+      senderName: sender.name,
+      senderTier: sender.tier,
+      senderPassCode: sender.passCode,
+      senderRole: sender.role,
+      senderDept: sender.department,
+      text: payload.text,
+      stickerId: payload.stickerId,
+      replyTo: payload.replyTo,
+      reactions: { fire: 0, laugh: 0, heart: 0, chicken: 0, boom: 0 },
+      createdAt: new Date().toISOString(),
+    };
+    setChatMessages((prev) => [...prev, optimistic].slice(-90));
+    if (chatSoundEnabled) audioEngine.playChatPop();
+    return true;
+  };
+
+  const handleReactChatMessage = (id: string, emojiKey: ChatReactKey) => {
+    if (chatSoundEnabled) audioEngine.playReactionPop();
+    setChatMessages((prev) =>
+      prev.map((m) =>
+        m.id === id
+          ? {
+              ...m,
+              reactions: {
+                ...m.reactions,
+                [emojiKey]: Number(m.reactions?.[emojiKey] || 0) + 1,
+              },
+            }
+          : m
+      )
+    );
+    void fetch('/api/chat', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, emojiKey }),
+    }).catch(() => {});
+  };
+
+  const handleEatFeastItem = (itemId: FeastItemId | 'platter', count = 1) => {
+    setFeastStats((prev) => {
+      if (itemId === 'platter') {
+        return {
+          totalServed: prev.totalServed + 5,
+          items: {
+            ...prev.items,
+            leg: prev.items.leg + 1,
+            paratha: prev.items.paratha + 2,
+            chutney: prev.items.chutney + 1,
+            drink: prev.items.drink + 1,
+          },
+        };
+      }
+      return {
+        totalServed: prev.totalServed + count,
+        items: { ...prev.items, [itemId]: (prev.items[itemId] || 0) + count },
+      };
+    });
+    void fetch('/api/feast', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemId, count }),
+    })
+      .then(async (res) => {
+        if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+          const data = (await res.json()) as FeastStats;
+          if (typeof data.totalServed === 'number') setFeastStats(data);
+        }
+      })
+      .catch(() => {});
+  };
+
+  const handleBragFeastInChat = (summary: string) => {
+    document.getElementById('chat')?.scrollIntoView({ behavior: 'smooth' });
+    if (lockedPass) {
+      void handleSendChatMessage({ text: summary });
+      showToast('Posted your feast flex in Live Chat! 😋');
+    } else {
+      showToast('Claim your free pass to drop this in Live Chat!');
+      openClaim('standard');
+    }
+  };
+
   const defaultUserName = lockedPass?.name || '';
 
   const handleShare = async (): Promise<boolean> => {
@@ -776,6 +1121,8 @@ export function PartyApp() {
         isMidnightReal={nowMs >= MIDNIGHT_2027_MS}
         userName={defaultUserName}
         onSpellWord={(word) => skyRef.current?.launchTextFirework(word)}
+        onLaunchBomb={() => skyRef.current?.launchChocolateBomb()}
+        onLaunchPotka={() => skyRef.current?.launchChainCrackers()}
         onClose={() => skyRef.current?.stopShow()}
       />
 
@@ -794,6 +1141,7 @@ export function PartyApp() {
         totalCount={totalCount}
         vipCount={vipCount}
         batashCount={batashCount}
+        feastTotal={feastStats.totalServed}
         nowPlayingTitle={musicMeta.title}
         isMusicPlaying={musicMeta.playing}
         latestDedication={dedications[0]}
@@ -824,6 +1172,56 @@ export function PartyApp() {
           }
           onShareInvite={() => void handleShare()}
           onStartFireworksShow={() => skyRef.current?.startMidnightShow(24000)}
+          onLaunchBomb={() => {
+            skyRef.current?.launchChocolateBomb();
+            showToast('💣 চকলেট বোম BOOM!');
+          }}
+          onLaunchPotka={() => {
+            skyRef.current?.launchChainCrackers();
+            showToast('🧨 লড়ি পটকা ফাটছে!');
+          }}
+        />
+
+        <GuestListSection
+          guests={guests}
+          totalCount={totalCount}
+          vipCount={vipCount}
+          lockedPass={lockedPass}
+          storageMode={storageMode}
+          lastSyncedLabel={lastSyncedLabel}
+          refreshing={refreshingGuests}
+          onRefresh={() => void syncLiveData(true)}
+          onCheer={handleCheer}
+          onJoinClick={() => openClaim('standard')}
+          onViewPassClick={() =>
+            lockedPass && setModalTarget({ kind: 'guest', guest: lockedPass })
+          }
+          onSyncEarlierPass={handleManualSyncEarlierPass}
+        />
+
+        <RooftopChatSection
+          messages={chatMessages}
+          lockedPass={lockedPass}
+          totalCount={totalCount}
+          sending={chatSending}
+          soundEnabled={chatSoundEnabled}
+          onToggleSound={() => setChatSoundEnabled((v) => !v)}
+          onSendMessage={handleSendChatMessage}
+          onReactMessage={handleReactChatMessage}
+          onOpenJoinStandard={() => openClaim('standard')}
+          onOpenJoinVip={() => openClaim('aiub-vip')}
+        />
+
+        <BbqFeastSection
+          defaultName={defaultUserName}
+          feastStats={feastStats}
+          hasPass={Boolean(lockedPass)}
+          onEatItem={handleEatFeastItem}
+          onGeneratePlateCard={(plate: PlateConfig, name: string) => {
+            audioEngine.playPassStamp();
+            setModalTarget({ kind: 'plate', plate, guestName: name });
+          }}
+          onBragInChat={handleBragFeastInChat}
         />
 
         <RooftopJukebox
@@ -857,6 +1255,16 @@ export function PartyApp() {
           onHeatChange={(ratio) => audioEngine.setHeatLevel(ratio)}
         />
 
+        <PassStationSection
+          nextVipCode={nextVipCode}
+          lockedPass={lockedPass}
+          inviterName={inviterName}
+          onOpenClaimVip={() => openClaim('aiub-vip')}
+          onViewLockedPass={() =>
+            lockedPass && setModalTarget({ kind: 'guest', guest: lockedPass })
+          }
+        />
+
         <CommunityHubSection
           polls={polls}
           inviteUrl={inviteUrl}
@@ -868,16 +1276,6 @@ export function PartyApp() {
           }}
           onPreviewGiftUnwrap={(gift) => setIncomingGift(gift)}
           onToast={showToast}
-        />
-
-        <PassStationSection
-          nextVipCode={nextVipCode}
-          lockedPass={lockedPass}
-          inviterName={inviterName}
-          onOpenClaimVip={() => openClaim('aiub-vip')}
-          onViewLockedPass={() =>
-            lockedPass && setModalTarget({ kind: 'guest', guest: lockedPass })
-          }
         />
 
         <RooftopStudioSection
@@ -912,22 +1310,6 @@ export function PartyApp() {
               guestName: defaultUserName || 'Midnight Legend',
             });
           }}
-        />
-
-        <GuestListSection
-          guests={guests}
-          totalCount={totalCount}
-          vipCount={vipCount}
-          lockedPass={lockedPass}
-          storageMode={storageMode}
-          lastSyncedLabel={lastSyncedLabel}
-          refreshing={refreshingGuests}
-          onRefresh={() => void syncLiveData(true)}
-          onCheer={handleCheer}
-          onJoinClick={() => openClaim('standard')}
-          onViewPassClick={() =>
-            lockedPass && setModalTarget({ kind: 'guest', guest: lockedPass })
-          }
         />
 
         <FunExtrasSection

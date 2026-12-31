@@ -514,8 +514,140 @@ class RooftopAudioEngine {
     setTimeout(() => this.playNoiseBurst(3800, 1.4, 0.22, 0.12), 90);
   }
 
-  public playFireworkBurst() {
-    this.playNoiseBurst(900, 0.6, 0.26, 0.11);
+  public playRocketWhistle() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420 + Math.random() * 120, now);
+      osc.frequency.exponentialRampToValueAtTime(1480 + Math.random() * 260, now + 0.36);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.055, now + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.44);
+      this.playNoiseBurstToBus(2800, 1.8, 0.34, 0.035, ctx.destination);
+    } catch {
+      // ignore
+    }
+  }
+
+  public playFireworkBurst(heavy = false) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    // Sub-bass shell thump
+    this.playToneDrop(heavy ? 150 : 128, heavy ? 28 : 34, heavy ? 0.56 : 0.38, heavy ? 0.34 : 0.24, 'sine', ctx.destination);
+    // Mid-band sky crack
+    this.playNoiseBurstToBus(heavy ? 1150 : 1380, 0.72, heavy ? 0.44 : 0.3, heavy ? 0.24 : 0.16, ctx.destination);
+    // Staggered crackle shimmer
+    const crackles = heavy ? 5 : 3;
+    for (let i = 0; i < crackles; i++) {
+      window.setTimeout(() => {
+        this.playNoiseBurstToBus(4100 + Math.random() * 2800, 2.2, 0.08 + Math.random() * 0.07, 0.09, ctx.destination);
+      }, 95 + i * (55 + Math.random() * 45));
+    }
+  }
+
+  public playChocolateBombBoom() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    // 1) Fuse sizzle hiss before detonation
+    this.playNoiseBurstToBus(5600, 1.5, 0.32, 0.14, ctx.destination);
+    // 2) Massive shockwave BOOM after 300ms fuse
+    window.setTimeout(() => {
+      this.playToneDrop(120, 22, 0.95, 0.62, 'sine', ctx.destination);
+      this.playToneDrop(240, 46, 0.42, 0.34, 'triangle', ctx.destination);
+      this.playNoiseBurstToBus(480, 0.45, 0.72, 0.38, ctx.destination);
+      this.playNoiseBurstToBus(1900, 0.85, 0.38, 0.28, ctx.destination);
+      // Rooftop echoing rumble + falling sparks crackle
+      window.setTimeout(() => {
+        this.playNoiseBurstToBus(360, 0.6, 0.62, 0.18, ctx.destination);
+      }, 170);
+      for (let i = 0; i < 6; i++) {
+        window.setTimeout(() => {
+          this.playNoiseBurstToBus(3200 + Math.random() * 3200, 1.8, 0.09, 0.08, ctx.destination);
+        }, 200 + i * 95);
+      }
+    }, 300);
+  }
+
+  public playChainCrackerBurst(count = 10) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    for (let i = 0; i < count; i++) {
+      const delay = i * 98 + Math.random() * 32;
+      window.setTimeout(() => {
+        const isLast = i === count - 1;
+        this.playToneDrop(isLast ? 160 : 280 + Math.random() * 90, isLast ? 34 : 78, isLast ? 0.36 : 0.09, isLast ? 0.42 : 0.24, 'triangle', ctx.destination);
+        this.playNoiseBurstToBus(isLast ? 980 : 2800 + Math.random() * 1400, isLast ? 0.6 : 1.4, isLast ? 0.28 : 0.075, isLast ? 0.3 : 0.22, ctx.destination);
+      }, delay);
+    }
+  }
+
+  public playBiteCrunch() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    this.playNoiseBurstToBus(2100, 1.1, 0.11, 0.18, ctx.destination);
+    window.setTimeout(() => {
+      this.playNoiseBurstToBus(3400, 1.5, 0.09, 0.14, ctx.destination);
+    }, 75);
+  }
+
+  public playDrinkSip() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.12);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.14, now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.2);
+      this.playNoiseBurstToBus(5200, 2.0, 0.18, 0.06, ctx.destination);
+    } catch {
+      // ignore
+    }
+  }
+
+  public playChatPop() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.exponentialRampToValueAtTime(980, now + 0.075);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.09, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } catch {
+      // ignore
+    }
   }
 
   public playReactionPop() {

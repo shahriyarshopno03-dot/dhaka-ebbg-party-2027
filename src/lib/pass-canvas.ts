@@ -903,19 +903,39 @@ export async function renderPlateCardPng(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas unavailable');
 
-  ctx.fillStyle = '#0A0E1C';
+  ctx.fillStyle = '#070A14';
   ctx.fillRect(0, 0, PASS_W, PASS_H);
 
-  const cardX = 52;
-  const cardY = 56;
-  const cardW = PASS_W - 104;
-  const cardH = PASS_H - 112;
+  const glow = ctx.createRadialGradient(540, 260, 40, 540, 260, 620);
+  glow.addColorStop(0, 'rgba(255,158,68,0.22)');
+  glow.addColorStop(1, 'rgba(7,10,20,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, PASS_W, 820);
+
+  const cardX = 50;
+  const cardY = 52;
+  const cardW = PASS_W - 100;
+  const cardH = PASS_H - 104;
+
+  // Double metallic 24K brass-gold border
+  const goldGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+  goldGrad.addColorStop(0, '#FCEAB0');
+  goldGrad.addColorStop(0.32, '#C89228');
+  goldGrad.addColorStop(0.58, '#FFF2C6');
+  goldGrad.addColorStop(0.84, '#B8841E');
+  goldGrad.addColorStop(1, '#F3D06E');
+
+  ctx.save();
+  drawRoundedRect(ctx, cardX - 6, cardY - 6, cardW + 12, cardH + 12, 38);
+  ctx.fillStyle = goldGrad;
+  ctx.fill();
+  ctx.restore();
 
   ctx.save();
   drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 34);
   ctx.clip();
 
-  const artH = 510;
+  const artH = 515;
   try {
     const served = await loadImage('/images/stage-served.png');
     drawCoverImage(ctx, served, cardX, cardY, cardW, artH, false, 0.78);
@@ -924,23 +944,34 @@ export async function renderPlateCardPng(
     ctx.fillRect(cardX, cardY, cardW, artH);
   }
 
-  const grad = ctx.createLinearGradient(0, cardY + 320, 0, cardY + artH);
+  const grad = ctx.createLinearGradient(0, cardY + 300, 0, cardY + artH);
   grad.addColorStop(0, 'rgba(10,14,28,0)');
-  grad.addColorStop(1, '#FFF2D7');
+  grad.addColorStop(1, '#FFF5E0');
   ctx.fillStyle = grad;
-  ctx.fillRect(cardX, cardY + 320, cardW, artH - 320);
+  ctx.fillRect(cardX, cardY + 300, cardW, artH - 300);
 
-  ctx.fillStyle = '#FFF2D7';
-  ctx.fillRect(cardX, cardY + artH, cardW, cardH - artH - 130);
+  // Floating top pill on platter image
+  drawRoundedRect(ctx, cardX + 36, cardY + 30, 390, 48, 24);
+  ctx.fillStyle = 'rgba(10,14,28,0.82)';
+  ctx.fill();
+  ctx.strokeStyle = '#FFCA62';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#FCEAB0';
+  ctx.font = `800 18px ${BODY_FONT}`;
+  ctx.fillText('DHAKA E-BBQ 2027  •  ROYAL THALI', cardX + 60, cardY + 61);
+
+  ctx.fillStyle = '#FFF5E0';
+  ctx.fillRect(cardX, cardY + artH, cardW, cardH - artH - 134);
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#B83D12';
-  ctx.font = `800 22px ${BODY_FONT}`;
-  ctx.fillText('OFFICIAL 31ST NIGHT BBQ RECEIPT', PASS_W / 2, cardY + 556);
+  ctx.font = `700 22px ${BANGLA_FONT}`;
+  ctx.fillText('OFFICIAL 31ST NIGHT DHAKA FEAST  •  পেট ভরে খাও!', PASS_W / 2, cardY + 558);
 
   ctx.fillStyle = '#0A0E1C';
   ctx.font = `900 72px ${DISPLAY_FONT}`;
-  ctx.fillText('SERVED HOT FOR 2027', PASS_W / 2, cardY + 626);
+  ctx.fillText('SERVED HOT FOR 2027', PASS_W / 2, cardY + 628);
 
   const safeName = guestName.trim() || 'Dhaka Foodie';
   ctx.fillStyle = '#4A3F35';
@@ -978,24 +1009,27 @@ export async function renderPlateCardPng(
     ctx.stroke();
   });
 
-  drawRoundedRect(ctx, cardX + 48, cardY + 1094, cardW - 96, 72, 16);
+  drawRoundedRect(ctx, cardX + 48, cardY + 1094, cardW - 96, 74, 18);
   ctx.fillStyle = '#0A0E1C';
   ctx.fill();
-  ctx.fillStyle = '#FFCA62';
-  ctx.font = `700 26px ${MONO_FONT}`;
-  ctx.fillText('TOTAL BILL', cardX + 76, cardY + 1140);
+  ctx.strokeStyle = '#D4A24C';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.fillStyle = '#FCEAB0';
+  ctx.font = `700 25px ${MONO_FONT}`;
+  ctx.fillText('TOTAL BILL', cardX + 76, cardY + 1141);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#4ADE80';
   ctx.font = `700 25px ${MONO_FONT}`;
-  ctx.fillText('৳0 • PAID BY FRIENDSHIP', cardX + cardW - 76, cardY + 1140);
+  ctx.fillText('৳0 • PAID BY FRIENDSHIP', cardX + cardW - 76, cardY + 1141);
   ctx.textAlign = 'left';
 
-  ctx.fillStyle = '#FF692D';
-  ctx.fillRect(cardX, cardY + cardH - 130, cardW, 130);
+  ctx.fillStyle = goldGrad;
+  ctx.fillRect(cardX, cardY + cardH - 134, cardW, 134);
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#1A0D06';
-  ctx.font = `700 20px ${BODY_FONT}`;
-  ctx.fillText('BUILD YOUR OWN PLATE AT', PASS_W / 2, cardY + cardH - 80);
+  ctx.fillStyle = '#1C1404';
+  ctx.font = `800 19px ${BODY_FONT}`;
+  ctx.fillText('BUILD YOUR OWN ROYAL BBQ PLATE AT', PASS_W / 2, cardY + cardH - 82);
   const urlSize = fitTextSize(ctx, inviteHost, cardW - 100, 36, 19, '700', MONO_FONT);
   ctx.font = `700 ${urlSize}px ${MONO_FONT}`;
   ctx.fillStyle = '#0A0E1C';

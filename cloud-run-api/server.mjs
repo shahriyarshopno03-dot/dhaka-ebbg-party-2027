@@ -38,6 +38,76 @@ const DEFAULT_REACTIONS = {
 };
 const DEFAULT_BATASH = 1248;
 
+const VALID_CHAT_STICKERS = new Set([
+  'leg-piece',
+  'koyla-lal',
+  'chanda-baki',
+  'aiub-vip',
+  'happy-2027',
+  'hookah-bar',
+  'hot-paratha',
+  'bomb-futao',
+  'pet-full',
+  'ammu-call',
+]);
+const VALID_CHAT_REACTS = new Set(['fire', 'laugh', 'heart', 'chicken', 'boom']);
+
+const VALID_FEAST_ITEMS = new Set([
+  'leg',
+  'wings',
+  'paratha',
+  'kebab',
+  'chutney',
+  'salad',
+  'drink',
+  'cake',
+]);
+const DEFAULT_FEAST_TOTAL = 642;
+const DEFAULT_FEAST_ITEMS = {
+  leg: 184,
+  wings: 112,
+  paratha: 148,
+  kebab: 76,
+  chutney: 44,
+  salad: 28,
+  drink: 34,
+  cake: 16,
+};
+
+function buildFeastPayload(raw = {}) {
+  const items = {};
+  for (const [k, def] of Object.entries(DEFAULT_FEAST_ITEMS)) {
+    items[k] = def + Number(raw[k] || 0);
+  }
+  const totalServed = DEFAULT_FEAST_TOTAL + Number(raw.total || 0);
+  return { totalServed, items };
+}
+
+function formatChatMessage(d) {
+  const data = d.data() || {};
+  const rx = data.reactions || {};
+  return {
+    id: data.id || d.id,
+    senderName: data.senderName || 'Dhaka Friend',
+    senderTier: data.senderTier === 'aiub-vip' ? 'aiub-vip' : 'standard',
+    senderPassCode: data.senderPassCode || '',
+    senderRole: data.senderRole || 'Only Here to Eat',
+    ...(data.senderDept ? { senderDept: data.senderDept } : {}),
+    ...(data.text ? { text: data.text } : {}),
+    ...(data.stickerId ? { stickerId: data.stickerId } : {}),
+    ...(data.replyTo && data.replyTo.id ? { replyTo: data.replyTo } : {}),
+    reactions: {
+      fire: Number(rx.fire || 0),
+      laugh: Number(rx.laugh || 0),
+      heart: Number(rx.heart || 0),
+      chicken: Number(rx.chicken || 0),
+      boom: Number(rx.boom || 0),
+    },
+    createdAt: data.createdAt,
+  };
+}
+
+
 function setCommonHeaders(res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -327,6 +397,181 @@ const server = http.createServer(async (req, res) => {
       return send(res, result.alreadyClaimed ? 409 : 201, result);
     }
 
+    if (path === '/guests/sync' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const deviceId = safeId(body.deviceId);
+      const tier = body.tier === 'aiub-vip' ? 'aiub-vip' : 'standard';
+      const name = String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 32);
+      if (!name) return send(res, 400, { error: 'Please enter your name.' });
+      const locationRaw = String(body.location || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+      const location = locationRaw || (tier === 'aiub-vip' ? 'AIUB Campus, Kuratoli' : 'Dhaka');
+      const department = String(body.department || '').trim().replace(/\s+/g, ' ').slice(0, 28);
+      const shoutout = String(body.shoutout || '').trim().replace(/\s+/g, ' ').slice(0, 90);
+      const role = VALID_ROLES.has(body.role)
+        ? body.role
+        : tier === 'aiub-vip'
+          ? 'Grill Master'
+          : 'Only Here to Eat';
+      const requestedPassCode = String(body.passCode || '').trim().toUpperCase().slice(0, 24);
+      const requestedJoinedAt = String(body.joinedAt || '').trim();
+
+      const result = await db.runTransaction(async (tx) => {
+        const countersRef = db.collection('meta').doc('counters');
+        const lockRef = deviceId ? db.collection('device_locks').doc(deviceId) : null;
+        const guestsQuery = db.collection('guests').orderBy('joinedAtMs', 'desc').limit(200);
+
+        const [countersSnap, lockSnap, guestsSnap] = await Promise.all([
+          tx.get(countersRef),
+          lockRef ? tx.get(lockRef) : Promise.resolve(null),
+          tx.get(guestsQuery),
+        ]);
+
+        const counters = countersSnap.exists ? countersSnap.data() || {} : {};
+        let vipAdded = Number(counters.vipAdded || 0);
+        let standardAdded = Number(counters.standardAdded || 0);
+
+        const formatGuestDoc = (ex, docId) => ({
+          id: ex.id || docId,
+          passCode: ex.passCode,
+          tier: ex.tier,
+          name: ex.name,
+          location: ex.location,
+          ...(ex.department ? { department: ex.department } : {}),
+          role: ex.role,
+          shoutout: ex.shoutout || '',
+          cheers: Number(ex.cheers || 1),
+          joinedAt: ex.joinedAt,
+          ...(ex.isAiubStudent ? { isAiubStudent: true } : {}),
+          isLive: true,
+        });
+
+        // 1) Device already locked to an existing cloud guest
+        if (lockSnap && lockSnap.exists) {
+          const existingId = lockSnap.data()?.guestId;
+          if (existingId) {
+            const existingSnap = await tx.get(db.collection('guests').doc(existingId));
+            if (existingSnap.exists) {
+              const vipCount = INITIAL_VIP_TOTAL + vipAdded;
+              const standardCount = INITIAL_STANDARD_TOTAL + standardAdded;
+              return {
+                synced: true,
+                alreadySynced: true,
+                guest: formatGuestDoc(existingSnap.data(), existingSnap.id),
+                vipCount,
+                totalCount: vipCount + standardCount,
+                nextVipCode: formatVipCode(vipCount + 1),
+                nextStandardCode: formatStandardCode(standardCount + 1),
+              };
+            }
+          }
+        }
+
+        // 2) Deduplicate if same name + tier already exists in cloud
+        const lowerName = name.toLowerCase();
+        const takenCodes = new Set();
+        let matchedDoc = null;
+        for (const d of guestsSnap.docs) {
+          const data = d.data() || {};
+          if (data.passCode) takenCodes.add(String(data.passCode).toUpperCase());
+          if (
+            !matchedDoc &&
+            String(data.name || '').trim().toLowerCase() === lowerName &&
+            data.tier === tier
+          ) {
+            matchedDoc = d;
+          }
+        }
+
+        if (matchedDoc) {
+          const matchedGuest = formatGuestDoc(matchedDoc.data(), matchedDoc.id);
+          if (lockRef) {
+            tx.set(lockRef, {
+              guestId: matchedGuest.id,
+              passCode: matchedGuest.passCode,
+              createdAt: matchedGuest.joinedAt,
+            });
+          }
+          const vipCount = INITIAL_VIP_TOTAL + vipAdded;
+          const standardCount = INITIAL_STANDARD_TOTAL + standardAdded;
+          return {
+            synced: true,
+            alreadySynced: true,
+            guest: matchedGuest,
+            vipCount,
+            totalCount: vipCount + standardCount,
+            nextVipCode: formatVipCode(vipCount + 1),
+            nextStandardCode: formatStandardCode(standardCount + 1),
+          };
+        }
+
+        // 3) Preserve original passCode if valid, above seed base, and untaken
+        let passCode;
+        if (tier === 'aiub-vip') {
+          const m = requestedPassCode.match(/^AIUB-VIP-(\d{4})$/);
+          const parsedNum = m ? Number(m[1]) : 0;
+          if (parsedNum > INITIAL_VIP_TOTAL && !takenCodes.has(requestedPassCode)) {
+            passCode = formatVipCode(parsedNum);
+            vipAdded = Math.max(vipAdded + 1, parsedNum - INITIAL_VIP_TOTAL);
+          } else {
+            vipAdded += 1;
+            passCode = formatVipCode(INITIAL_VIP_TOTAL + vipAdded);
+          }
+        } else {
+          const m = requestedPassCode.match(/^EBBQ-(\d{4})$/);
+          const parsedNum = m ? Number(m[1]) : 0;
+          if (parsedNum > INITIAL_STANDARD_TOTAL && !takenCodes.has(requestedPassCode)) {
+            passCode = formatStandardCode(parsedNum);
+            standardAdded = Math.max(standardAdded + 1, parsedNum - INITIAL_STANDARD_TOTAL);
+          } else {
+            standardAdded += 1;
+            passCode = formatStandardCode(INITIAL_STANDARD_TOTAL + standardAdded);
+          }
+        }
+
+        const nowMs = Date.now();
+        const parsedJoinedMs = requestedJoinedAt ? Date.parse(requestedJoinedAt) : NaN;
+        const safeJoinedAt = Number.isFinite(parsedJoinedMs)
+          ? new Date(parsedJoinedMs).toISOString()
+          : new Date(nowMs).toISOString();
+
+        const guestId = `guest-${crypto.randomUUID().slice(0, 8)}`;
+        const guest = {
+          id: guestId,
+          passCode,
+          tier,
+          name,
+          location,
+          ...(tier === 'aiub-vip' && department ? { department } : {}),
+          role,
+          shoutout,
+          cheers: 1,
+          joinedAt: safeJoinedAt,
+          joinedAtMs: nowMs,
+          ...(tier === 'aiub-vip' ? { isAiubStudent: true } : {}),
+        };
+
+        tx.set(countersRef, { vipAdded, standardAdded }, { merge: true });
+        tx.set(db.collection('guests').doc(guestId), guest);
+        if (lockRef) {
+          tx.set(lockRef, { guestId, passCode, createdAt: guest.joinedAt });
+        }
+
+        const vipCount = INITIAL_VIP_TOTAL + vipAdded;
+        const standardCount = INITIAL_STANDARD_TOTAL + standardAdded;
+        return {
+          synced: true,
+          alreadySynced: false,
+          guest: { ...guest, isLive: true },
+          vipCount,
+          totalCount: vipCount + standardCount,
+          nextVipCode: formatVipCode(vipCount + 1),
+          nextStandardCode: formatStandardCode(standardCount + 1),
+        };
+      });
+
+      return send(res, result.alreadySynced ? 200 : 201, result);
+    }
+
     if (path === '/guests/cheer' && req.method === 'PATCH') {
       const body = await readJsonBody(req);
       const id = safeId(body.id);
@@ -603,6 +848,170 @@ const server = http.createServer(async (req, res) => {
         };
       });
       return send(res, 201, { dedication, dedications });
+    }
+
+    // ---- LIVE ROOFTOP CHAT ----
+    if (path === '/chat' && req.method === 'GET') {
+      const [chatSnap, seedReactSnap] = await Promise.all([
+        db.collection('chat_messages').orderBy('createdAtMs', 'desc').limit(80).get(),
+        db.collection('seed_chat_reactions').get(),
+      ]);
+      const messages = chatSnap.docs.map(formatChatMessage).reverse();
+      const seedReactions = {};
+      for (const doc of seedReactSnap.docs) {
+        const d = doc.data() || {};
+        seedReactions[doc.id] = {
+          fire: Number(d.fire || 0),
+          laugh: Number(d.laugh || 0),
+          heart: Number(d.heart || 0),
+          chicken: Number(d.chicken || 0),
+          boom: Number(d.boom || 0),
+        };
+      }
+      return send(res, 200, { messages, seedReactions, serverNowUtc: new Date().toISOString() });
+    }
+
+    if (path === '/chat' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const senderName = String(body.senderName || '').trim().replace(/\s+/g, ' ').slice(0, 32);
+      if (!senderName) return send(res, 400, { error: 'Please join the party to chat.' });
+      const text = String(body.text || '').trim().slice(0, 240);
+      const rawSticker = String(body.stickerId || '').trim();
+      const stickerId = VALID_CHAT_STICKERS.has(rawSticker) ? rawSticker : '';
+      if (!text && !stickerId) {
+        return send(res, 400, { error: 'Write a message or pick a sticker first!' });
+      }
+      const senderTier = body.senderTier === 'aiub-vip' ? 'aiub-vip' : 'standard';
+      const senderPassCode = String(body.senderPassCode || '').trim().slice(0, 24);
+      const senderRole = VALID_ROLES.has(body.senderRole)
+        ? body.senderRole
+        : senderTier === 'aiub-vip'
+          ? 'Grill Master'
+          : 'Only Here to Eat';
+      const senderDept = String(body.senderDept || '').trim().slice(0, 24);
+
+      let replyTo = null;
+      if (body.replyTo && typeof body.replyTo === 'object' && body.replyTo.id) {
+        replyTo = {
+          id: safeId(body.replyTo.id),
+          senderName: String(body.replyTo.senderName || 'Guest').trim().slice(0, 28),
+          preview: String(body.replyTo.preview || '').trim().slice(0, 72),
+        };
+      }
+
+      const nowMs = Date.now();
+      const msg = {
+        id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+        senderName,
+        senderTier,
+        senderPassCode,
+        senderRole,
+        ...(senderDept ? { senderDept } : {}),
+        ...(text ? { text } : {}),
+        ...(stickerId ? { stickerId } : {}),
+        ...(replyTo ? { replyTo } : {}),
+        reactions: { fire: 0, laugh: 0, heart: 0, chicken: 0, boom: 0 },
+        createdAt: new Date(nowMs).toISOString(),
+        createdAtMs: nowMs,
+      };
+      await db.collection('chat_messages').doc(msg.id).set(msg);
+      const [chatSnap, seedReactSnap] = await Promise.all([
+        db.collection('chat_messages').orderBy('createdAtMs', 'desc').limit(80).get(),
+        db.collection('seed_chat_reactions').get(),
+      ]);
+      const messages = chatSnap.docs.map(formatChatMessage).reverse();
+      const seedReactions = {};
+      for (const doc of seedReactSnap.docs) {
+        const d = doc.data() || {};
+        seedReactions[doc.id] = {
+          fire: Number(d.fire || 0),
+          laugh: Number(d.laugh || 0),
+          heart: Number(d.heart || 0),
+          chicken: Number(d.chicken || 0),
+          boom: Number(d.boom || 0),
+        };
+      }
+      return send(res, 201, { message: msg, messages, seedReactions });
+    }
+
+    if (path === '/chat/react' && req.method === 'PATCH') {
+      const body = await readJsonBody(req);
+      const id = safeId(body.id);
+      const emojiKey = String(body.emojiKey || '').trim();
+      if (!id || !VALID_CHAT_REACTS.has(emojiKey)) {
+        return send(res, 400, { error: 'Invalid reaction request.' });
+      }
+      if (id.startsWith('seed-chat-')) {
+        const ref = db.collection('seed_chat_reactions').doc(id);
+        await ref.set({ [emojiKey]: FieldValue.increment(1) }, { merge: true });
+        const snap = await ref.get();
+        const d = snap.data() || {};
+        return send(res, 200, {
+          id,
+          emojiKey,
+          reactions: {
+            fire: Number(d.fire || 0),
+            laugh: Number(d.laugh || 0),
+            heart: Number(d.heart || 0),
+            chicken: Number(d.chicken || 0),
+            boom: Number(d.boom || 0),
+          },
+        });
+      }
+      const ref = db.collection('chat_messages').doc(id);
+      const snap = await ref.get();
+      if (!snap.exists) return send(res, 404, { error: 'Message not found.' });
+      await ref.update({ [`reactions.${emojiKey}`]: FieldValue.increment(1) });
+      const updated = await ref.get();
+      const rx = updated.data()?.reactions || {};
+      return send(res, 200, {
+        id,
+        emojiKey,
+        reactions: {
+          fire: Number(rx.fire || 0),
+          laugh: Number(rx.laugh || 0),
+          heart: Number(rx.heart || 0),
+          chicken: Number(rx.chicken || 0),
+          boom: Number(rx.boom || 0),
+        },
+      });
+    }
+
+    // ---- BBQ FEAST COUNTER ----
+    if (path === '/feast' && req.method === 'GET') {
+      const snap = await db.collection('meta').doc('feast').get();
+      return send(res, 200, buildFeastPayload(snap.exists ? snap.data() : {}));
+    }
+
+    if (path === '/feast' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const itemId = String(body.itemId || '').trim();
+      const count = Math.max(1, Math.min(6, Math.floor(Number(body.count || 1))));
+      const ref = db.collection('meta').doc('feast');
+      if (itemId === 'platter') {
+        await ref.set(
+          {
+            total: FieldValue.increment(5),
+            leg: FieldValue.increment(1),
+            paratha: FieldValue.increment(2),
+            chutney: FieldValue.increment(1),
+            drink: FieldValue.increment(1),
+          },
+          { merge: true }
+        );
+      } else if (VALID_FEAST_ITEMS.has(itemId)) {
+        await ref.set(
+          {
+            total: FieldValue.increment(count),
+            [itemId]: FieldValue.increment(count),
+          },
+          { merge: true }
+        );
+      } else {
+        return send(res, 400, { error: 'Invalid feast item.' });
+      }
+      const snap = await ref.get();
+      return send(res, 200, buildFeastPayload(snap.exists ? snap.data() : {}));
     }
 
     return send(res, 404, { error: 'Not found' });

@@ -17,6 +17,8 @@ interface HeroSectionProps {
   onViewLockedPass: () => void;
   onShareInvite: () => void;
   onStartFireworksShow: () => void;
+  onLaunchBomb: () => void;
+  onLaunchPotka: () => void;
 }
 
 export function HeroSection({
@@ -31,6 +33,8 @@ export function HeroSection({
   onViewLockedPass,
   onShareInvite,
   onStartFireworksShow,
+  onLaunchBomb,
+  onLaunchPotka,
 }: HeroSectionProps) {
   const [targetMode, setTargetMode] = useState<'grill' | 'midnight'>('grill');
 
@@ -125,17 +129,28 @@ export function HeroSection({
                   className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent"
                 />
               </div>
-              <div className="relative z-20 -mt-5 flex justify-center">
+              <div className="relative z-20 -mt-5 flex flex-wrap justify-center gap-1.5 px-1">
                 <button
                   type="button"
                   onClick={onStartFireworksShow}
-                  className="inline-flex items-center gap-2 rounded-full border border-gold/55 bg-[#0C1329]/90 px-4 py-2 text-xs font-bold text-cream shadow-xl backdrop-blur-md transition hover:border-gold"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-gold/55 bg-[#0C1329]/92 px-3 py-1.5 text-[11px] font-bold text-cream shadow-xl backdrop-blur-md transition hover:border-gold active:scale-95"
                 >
                   <Sparkles className="h-3.5 w-3.5 text-gold" />
-                  Preview Fireworks
-                  <span className="border-l border-white/20 pl-2 font-mono text-[11px] text-gold">
-                    12:00 AM
-                  </span>
+                  Fireworks
+                </button>
+                <button
+                  type="button"
+                  onClick={onLaunchBomb}
+                  className="inline-flex items-center gap-1 rounded-full border border-red-400/65 bg-gradient-to-r from-[#8B1A1A] to-[#D9480F] px-3 py-1.5 text-[11px] font-extrabold text-white shadow-[0_4px_18px_rgba(239,68,68,0.4)] transition hover:brightness-110 active:scale-95"
+                >
+                  💣 <span className="font-bangla">চকলেট বোম</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onLaunchPotka}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-300/60 bg-gradient-to-r from-[#B45309] to-[#EA580C] px-3 py-1.5 text-[11px] font-extrabold text-cream shadow-[0_4px_14px_rgba(245,158,11,0.35)] transition hover:brightness-110 active:scale-95"
+                >
+                  🧨 <span className="font-bangla">পটকা</span>
                 </button>
               </div>
             </div>
@@ -264,6 +279,34 @@ export function HeroSection({
                 <strong className="tabular-nums text-gold-light">{vipCount}</strong> AIUB VIPs
               </span>
             </div>
+
+            {/* Instant 1-tap Jump Pills */}
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 lg:justify-start">
+              <a
+                href="#guests"
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-bold text-emerald-200 transition hover:bg-emerald-500/25 active:scale-95"
+              >
+                👥 Live Guests
+              </a>
+              <a
+                href="#chat"
+                className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/45 bg-cyan-500/15 px-3 py-1.5 text-[11px] font-bold text-cyan-200 transition hover:bg-cyan-500/25 active:scale-95"
+              >
+                💬 Live Chat
+              </a>
+              <a
+                href="#feast"
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/45 bg-amber-500/15 px-3 py-1.5 text-[11px] font-bold text-amber-200 transition hover:bg-amber-500/25 active:scale-95"
+              >
+                🍽️ BBQ Plate &amp; Feast
+              </a>
+              <a
+                href="#music"
+                className="inline-flex items-center gap-1.5 rounded-full border border-pink-400/45 bg-pink-500/15 px-3 py-1.5 text-[11px] font-bold text-pink-200 transition hover:bg-pink-500/25 active:scale-95"
+              >
+                🎶 Hookah Bar
+              </a>
+            </div>
           </div>
 
           {/* Right Desktop Mascot Canvas */}
@@ -280,11 +323,11 @@ export function HeroSection({
               />
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={onStartFireworksShow}
-                className="inline-flex items-center gap-2 rounded-full border border-gold/50 bg-black/40 px-4 py-2 text-xs font-bold text-cream shadow-lg backdrop-blur-md transition hover:border-gold hover:bg-black/55"
+                className="inline-flex items-center gap-2 rounded-full border border-gold/50 bg-black/45 px-4 py-2 text-xs font-bold text-cream shadow-lg backdrop-blur-md transition hover:border-gold hover:bg-black/60 active:scale-95"
               >
                 <Sparkles className="h-3.5 w-3.5 text-gold" />
                 Preview Fireworks
@@ -294,10 +337,17 @@ export function HeroSection({
               </button>
               <button
                 type="button"
-                onClick={onStartFireworksShow}
-                className="rounded-full border border-white/20 bg-black/35 px-3.5 py-2 text-xs font-bold text-gold-light backdrop-blur-md transition hover:border-gold/55"
+                onClick={onLaunchBomb}
+                className="inline-flex items-center gap-1.5 rounded-full border border-red-400/70 bg-gradient-to-r from-[#8B1A1A] to-[#D9480F] px-4 py-2 text-xs font-extrabold text-white shadow-[0_6px_22px_rgba(239,68,68,0.38)] transition hover:brightness-110 active:scale-95"
               >
-                Spell Name in Sky 🎆
+                💣 Chocolate Bomb <span className="font-bangla text-amber-100">(বোম)</span>
+              </button>
+              <button
+                type="button"
+                onClick={onLaunchPotka}
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/65 bg-gradient-to-r from-[#B45309] to-[#EA580C] px-4 py-2 text-xs font-extrabold text-cream shadow-[0_6px_18px_rgba(245,158,11,0.32)] transition hover:brightness-110 active:scale-95"
+              >
+                🧨 Lodi Potka <span className="font-bangla text-amber-100">(পটকা)</span>
               </button>
               <button
                 type="button"

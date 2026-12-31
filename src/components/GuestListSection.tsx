@@ -16,6 +16,13 @@ interface GuestListSectionProps {
   onCheer: (guestId: string) => void;
   onJoinClick: () => void;
   onViewPassClick: () => void;
+  onSyncEarlierPass: (input: {
+    name: string;
+    tier: 'standard' | 'aiub-vip';
+    location: string;
+    passCode?: string;
+    shoutout?: string;
+  }) => Promise<boolean>;
 }
 
 type FilterMode = 'all' | 'vip' | 'shoutouts';
@@ -32,10 +39,42 @@ export function GuestListSection({
   onCheer,
   onJoinClick,
   onViewPassClick,
+  onSyncEarlierPass,
 }: GuestListSectionProps) {
   const [filter, setFilter] = useState<FilterMode>('all');
   const [search, setSearch] = useState('');
   const [cheeredIds, setCheeredIds] = useState<Record<string, boolean>>({});
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [syncName, setSyncName] = useState('');
+  const [syncTier, setSyncTier] = useState<'standard' | 'aiub-vip'>('standard');
+  const [syncLocation, setSyncLocation] = useState('');
+  const [syncCode, setSyncCode] = useState('');
+  const [syncShoutout, setSyncShoutout] = useState('');
+  const [syncBusy, setSyncBusy] = useState(false);
+
+  const handleSyncSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!syncName.trim() || syncBusy) return;
+    setSyncBusy(true);
+    try {
+      const ok = await onSyncEarlierPass({
+        name: syncName.trim(),
+        tier: syncTier,
+        location: syncLocation.trim(),
+        passCode: syncCode.trim() || undefined,
+        shoutout: syncShoutout.trim() || undefined,
+      });
+      if (ok) {
+        setSyncOpen(false);
+        setSyncName('');
+        setSyncLocation('');
+        setSyncCode('');
+        setSyncShoutout('');
+      }
+    } finally {
+      setSyncBusy(false);
+    }
+  };
 
   // Live Top Squads Roll Call (tallies check-ins dynamically)
   const topSquads = useMemo(() => {
@@ -297,11 +336,20 @@ export function GuestListSection({
         </div>
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
-          <span className="text-xs text-slateMuted">
-            {lockedPass
-              ? `Signed in on this device as ${lockedPass.name} (${lockedPass.passCode})`
-              : '1 official pass per device — join the rooftop list now.'}
-          </span>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slateMuted">
+            <span>
+              {lockedPass
+                ? `Signed in on this device as ${lockedPass.name} (${lockedPass.passCode})`
+                : '1 official pass per device — join the rooftop list now.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSyncOpen((o) => !o)}
+              className="rounded-full border border-gold/40 bg-gold/10 px-2.5 py-0.5 font-bangla text-[11px] font-bold text-gold-light transition hover:bg-gold/20"
+            >
+              {syncOpen ? 'Close Sync' : 'আগে পাস নিয়েছো? Sync Name'}
+            </button>
+          </div>
           <button
             type="button"
             onClick={lockedPass ? onViewPassClick : onJoinClick}
@@ -310,6 +358,67 @@ export function GuestListSection({
             {lockedPass ? 'View My Pass →' : 'Join the E-BBQ →'}
           </button>
         </div>
+
+        {syncOpen && (
+          <form
+            onSubmit={(e) => void handleSyncSubmit(e)}
+            className="mt-4 rounded-2xl border border-gold/35 bg-black/40 p-4"
+          >
+            <p className="font-bangla text-xs font-bold text-gold-light">
+              যারা আগে পাস নিয়েছিলে কিন্তু নাম লিস্টে দেখাচ্ছে না — এখানে নাম ও পাস কোড দিয়ে ১ ক্লিকে Live List-এ অ্যাড করে নাও!
+            </p>
+            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+              <input
+                type="text"
+                required
+                value={syncName}
+                onChange={(e) => setSyncName(e.target.value)}
+                placeholder="Your Name *"
+                maxLength={32}
+                className="rounded-xl border border-white/15 bg-night px-3 py-2 text-xs text-cream placeholder:text-slateMuted/60 focus:border-gold focus:outline-none"
+              />
+              <select
+                value={syncTier}
+                onChange={(e) => setSyncTier(e.target.value === 'aiub-vip' ? 'aiub-vip' : 'standard')}
+                className="rounded-xl border border-white/15 bg-night px-3 py-2 text-xs text-cream focus:border-gold focus:outline-none"
+              >
+                <option value="standard">Standard Pass</option>
+                <option value="aiub-vip">AIUB VIP Gold</option>
+              </select>
+              <input
+                type="text"
+                value={syncLocation}
+                onChange={(e) => setSyncLocation(e.target.value)}
+                placeholder="Area (e.g. Mirpur)"
+                maxLength={40}
+                className="rounded-xl border border-white/15 bg-night px-3 py-2 text-xs text-cream placeholder:text-slateMuted/60 focus:border-gold focus:outline-none"
+              />
+              <input
+                type="text"
+                value={syncCode}
+                onChange={(e) => setSyncCode(e.target.value)}
+                placeholder="Old Pass Code (optional)"
+                maxLength={24}
+                className="rounded-xl border border-white/15 bg-night px-3 py-2 font-mono text-xs text-cream placeholder:text-slateMuted/60 focus:border-gold focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={syncBusy || !syncName.trim()}
+                className="btn-3d-gold rounded-xl px-4 py-2 text-xs font-extrabold uppercase tracking-wide disabled:opacity-50"
+              >
+                {syncBusy ? 'Syncing...' : 'Sync to Live List'}
+              </button>
+            </div>
+            <input
+              type="text"
+              value={syncShoutout}
+              onChange={(e) => setSyncShoutout(e.target.value)}
+              placeholder="Optional shoutout for everyone..."
+              maxLength={90}
+              className="mt-2.5 w-full rounded-xl border border-white/15 bg-night px-3 py-2 font-bangla text-xs text-cream placeholder:text-slateMuted/60 focus:border-gold focus:outline-none"
+            />
+          </form>
+        )}
       </div>
     </section>
   );
