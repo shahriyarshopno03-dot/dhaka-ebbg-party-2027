@@ -159,6 +159,7 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
     const myPeerIdRef = useRef('');
     const localStreamRef = useRef<MediaStream | null>(null);
     const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+    const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
     const restartTimersRef = useRef<Map<string, number>>(new Map());
     const remoteAudiosRef = useRef<Map<string, HTMLAudioElement>>(new Map());
     const audioCtxRef = useRef<AudioContext | null>(null);
@@ -253,6 +254,7 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
     );
 
     const closePeerConnection = useCallback((peerId: string) => {
+      pendingIceRef.current.delete(peerId);
       const rt = restartTimersRef.current.get(peerId);
       if (rt) {
         window.clearTimeout(rt);
@@ -368,11 +370,24 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
       async (sig: CallSignal) => {
         if (!inCallRef.current) return;
         const pc = createPeerConnection(sig.fromPeerId);
+        const flushBufferedIce = async () => {
+          const queued = pendingIceRef.current.get(sig.fromPeerId);
+          if (!queued || queued.length === 0) return;
+          pendingIceRef.current.delete(sig.fromPeerId);
+          for (const cand of queued) {
+            try {
+              await pc.addIceCandidate(new RTCIceCandidate(cand));
+            } catch {
+              // ignore stale candidate
+            }
+          }
+        };
         try {
           if (sig.type === 'offer') {
             await pc.setRemoteDescription(
               new RTCSessionDescription(sig.payload as RTCSessionDescriptionInit)
             );
+            await flushBufferedIce();
             const answer = await pc.createAnswer();
             const tuned = { ...answer, sdp: tuneOpusSdp(answer.sdp) };
             await pc.setLocalDescription(tuned);
@@ -382,9 +397,17 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
               await pc.setRemoteDescription(
                 new RTCSessionDescription(sig.payload as RTCSessionDescriptionInit)
               );
+              await flushBufferedIce();
             }
           } else if (sig.type === 'ice' && sig.payload) {
-            await pc.addIceCandidate(new RTCIceCandidate(sig.payload as RTCIceCandidateInit));
+            const candidate = sig.payload as RTCIceCandidateInit;
+            if (!pc.remoteDescription) {
+              const list = pendingIceRef.current.get(sig.fromPeerId) || [];
+              list.push(candidate);
+              pendingIceRef.current.set(sig.fromPeerId, list);
+            } else {
+              await pc.addIceCandidate(new RTCIceCandidate(candidate));
+            }
           }
         } catch {
           // ignore negotiation race
@@ -501,6 +524,7 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
             muted: !gotMic,
           }),
         });
+        if (!res.ok) throw new Error('Call join failed');
         const data = (await res.json()) as { peers?: CallPeer[] };
         inCallRef.current = true;
         setInCall(true);
@@ -613,6 +637,10 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
             body: JSON.stringify({
               action: 'heartbeat',
               peerId: pid,
+              name: currentPass?.name,
+              tier: currentPass?.tier,
+              role: currentPass?.role,
+              passCode: currentPass?.passCode,
               muted: mutedRef.current,
               handRaised: handRef.current,
               ...(reaction ? { reaction } : {}),
@@ -622,9 +650,26 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
           const data = (await res.json()) as { peers?: CallPeer[]; signals?: CallSignal[] };
           if (!active) return;
           const nextPeers = Array.isArray(data.peers) ? data.peers : [];
+          const hasMe = nextPeers.some((p) => p.peerId === pid);
+          const mergedPeers =
+            hasMe || !currentPass
+              ? nextPeers
+              : [
+                  ...nextPeers,
+                  {
+                    peerId: pid,
+                    name: currentPass.name,
+                    tier: currentPass.tier,
+                    role: currentPass.role,
+                    passCode: currentPass.passCode,
+                    muted: mutedRef.current,
+                    handRaised: handRef.current,
+                    joinedAtMs: Date.now(),
+                  },
+                ];
 
           // Detect newly joined callers & remote reactions
-          for (const p of nextPeers) {
+          for (const p of mergedPeers) {
             if (p.peerId !== pid && !seenPeerIdsRef.current.has(p.peerId)) {
               seenPeerIdsRef.current.add(p.peerId);
               audioEngine.playCallJoinChime();
@@ -639,14 +684,14 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
             }
           }
 
-          setPeers(nextPeers);
+          setPeers(mergedPeers);
 
-          const activeIds = new Set(nextPeers.map((p) => p.peerId));
+          const activeIds = new Set(mergedPeers.map((p) => p.peerId));
           for (const knownId of Array.from(pcsRef.current.keys())) {
             if (!activeIds.has(knownId)) closePeerConnection(knownId);
           }
 
-          for (const other of nextPeers) {
+          for (const other of mergedPeers) {
             if (other.peerId === pid) continue;
             if (!pcsRef.current.has(other.peerId) && pid < other.peerId) {
               const pc = createPeerConnection(other.peerId);
@@ -671,7 +716,7 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
         active = false;
         window.clearInterval(timer);
       };
-    }, [inCall, closePeerConnection, createPeerConnection, handleIncomingSignal, onToast, postSignal, spawnBurst]);
+    }, [inCall, currentPass, closePeerConnection, createPeerConnection, handleIncomingSignal, onToast, postSignal, spawnBurst]);
 
     // Real-time normalized voice amplitude (90ms) for Messenger-style ripple rings
     useEffect(() => {
@@ -1157,7 +1202,7 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
                   className="flex flex-col items-center gap-1"
                 >
                   <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-13 sm:w-13 ${
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
                       listenOnly
                         ? 'bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-400/50'
                         : muted
@@ -1185,7 +1230,7 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
                   className="flex flex-col items-center gap-1"
                 >
                   <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-13 sm:w-13 ${
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
                       speakerMuted
                         ? 'bg-red-500/30 text-red-200 ring-1 ring-red-400/60'
                         : 'bg-white/15 text-white hover:bg-white/25'
@@ -1205,7 +1250,7 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
                   className="flex flex-col items-center gap-1"
                 >
                   <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-13 sm:w-13 ${
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
                       noiseFilter
                         ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/50'
                         : 'bg-white/15 text-white/75 hover:bg-white/25'
@@ -1223,7 +1268,7 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
                   className="flex flex-col items-center gap-1"
                 >
                   <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-13 sm:w-13 ${
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
                       handRaised
                         ? 'bg-amber-400 text-[#1A1002]'
                         : 'bg-white/15 text-white hover:bg-white/25'
@@ -1241,7 +1286,7 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
                   className="flex flex-col items-center gap-1"
                 >
                   <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-13 sm:w-13 ${
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
                       showReactBar
                         ? 'bg-pink-500 text-white'
                         : 'bg-white/15 text-white hover:bg-white/25'
@@ -1259,7 +1304,7 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
                   className="flex flex-col items-center gap-1"
                 >
                   <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-13 sm:w-13 ${
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
                       showGameInCall
                         ? 'bg-gold text-[#1A1002]'
                         : 'bg-white/15 text-white hover:bg-white/25'
@@ -1276,7 +1321,7 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
                   onClick={() => void leaveCall(false)}
                   className="flex flex-col items-center gap-1"
                 >
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-red-600 text-white shadow-[0_0_24px_rgba(220,38,38,0.55)] transition hover:bg-red-500 active:scale-90 sm:h-13 sm:w-13">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-red-600 text-white shadow-[0_0_24px_rgba(220,38,38,0.55)] transition hover:bg-red-500 active:scale-90 sm:h-14 sm:w-14">
                     <PhoneOff className="h-5 w-5" />
                   </span>
                   <span className="text-[10px] font-bold text-red-300">End</span>
