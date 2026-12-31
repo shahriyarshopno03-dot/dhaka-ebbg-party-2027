@@ -80,6 +80,7 @@ export interface JukeboxControlHandle {
   next: () => void;
   prev: () => void;
   playTrackByIndex: (idx: number) => void;
+  pauseIfPlaying: () => void;
 }
 
 interface RooftopJukeboxProps {
@@ -324,13 +325,20 @@ export function RooftopJukebox({
     }
   };
 
-  // Expose controls to Navbar & FloatingMiniPlayer
+  // Expose controls to Navbar, FloatingMiniPlayer & Voice Call auto-pause
   useEffect(() => {
     controlRef.current = {
       togglePlay: handleTogglePlay,
       next: handleNext,
       prev: handlePrev,
       playTrackByIndex: (idx: number) => loadTrack(idx, true),
+      pauseIfPlaying: () => {
+        if (!playing) return;
+        userPausedRef.current = true;
+        if (engineModeRef.current === 'synth') stopSynth();
+        else pauseYt();
+        setPlaying(false);
+      },
     };
   });
 

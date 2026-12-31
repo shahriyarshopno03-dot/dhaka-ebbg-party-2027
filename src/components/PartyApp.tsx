@@ -60,7 +60,11 @@ import { RooftopJukebox, type JukeboxControlHandle } from './RooftopJukebox';
 import { FloatingMiniPlayer } from './FloatingMiniPlayer';
 import { InteractiveGrillSection } from './InteractiveGrillSection';
 import { BbqFeastSection } from './BbqFeastSection';
-import { RooftopVoiceCall } from './RooftopVoiceCall';
+import {
+  RooftopVoiceCall,
+  type VoiceCallHandle,
+  type VoiceCallPublicState,
+} from './RooftopVoiceCall';
 import { LiveAddaGame } from './LiveAddaGame';
 import { RooftopChatSection } from './RooftopChatSection';
 import { CommunityHubSection } from './CommunityHubSection';
@@ -176,6 +180,7 @@ const FALLBACK_CHAT_MESSAGES: ChatMessage[] = [
 export function PartyApp() {
   const skyRef = useRef<FireworksSkyHandle | null>(null);
   const jukeboxControlRef = useRef<JukeboxControlHandle | null>(null);
+  const voiceCallRef = useRef<VoiceCallHandle | null>(null);
   const autoFiredMidnight = useRef(false);
   const deviceIdRef = useRef('');
   const lockedPassRef = useRef<GuestEntry | null>(null);
@@ -196,6 +201,17 @@ export function PartyApp() {
   const [activeRoom, setActiveRoom] = useState<PartyRoomId>('rooftop');
   const activeRoomRef = useRef<PartyRoomId>('rooftop');
   const [callPeerCount, setCallPeerCount] = useState(0);
+  const [callUiState, setCallUiState] = useState<VoiceCallPublicState>({
+    inCall: false,
+    peers: [],
+    callSeconds: 0,
+  });
+  const [showGameInChat, setShowGameInChat] = useState(true);
+
+  const handleCallStateChange = useCallback((state: VoiceCallPublicState) => {
+    setCallUiState(state);
+    setCallPeerCount(state.peers.length);
+  }, []);
 
   useEffect(() => {
     activeRoomRef.current = activeRoom;
@@ -1181,6 +1197,18 @@ export function PartyApp() {
         onClose={() => skyRef.current?.stopShow()}
       />
 
+      {/* Global Messenger/Instagram-Style Live Call Bar & Full-Screen Call Stage */}
+      <RooftopVoiceCall
+        ref={voiceCallRef}
+        currentPass={lockedPass}
+        guests={guests}
+        onRequirePass={() => openClaim('standard')}
+        onCallStateChange={handleCallStateChange}
+        onPauseJukebox={() => jukeboxControlRef.current?.pauseIfPlaying()}
+        onSendChatNotice={(txt) => void handleSendChatMessage({ text: txt })}
+        onToast={showToast}
+      />
+
       <Navbar
         audioPlaying={musicMeta.playing}
         needsAudioUnlock={musicMeta.needsUnlock}
@@ -1383,27 +1411,11 @@ export function PartyApp() {
           />
         </div>
 
-        {/* ROOM 2: CALL & CHAT (HD WebRTC Voice Stage + Live A–Z Player Game + 24-Sticker Live Chat) */}
+        {/* ROOM 2: CALL & CHAT (Messenger-Style In-Chat HD Call + 24-Sticker Live Chat + Toggleable A–Z Game) */}
         <div
           id="call-chat"
           className={activeRoom === 'call-chat' ? 'block' : 'hidden'}
         >
-          <div className="mx-auto max-w-[1260px] space-y-5 px-4 pt-6 sm:px-6 sm:pt-8">
-            <RooftopVoiceCall
-              currentPass={lockedPass}
-              onRequirePass={() => openClaim('standard')}
-              onPeerCountChange={setCallPeerCount}
-              onToast={showToast}
-            />
-            <LiveAddaGame
-              currentPass={lockedPass}
-              guests={guests}
-              isActive={activeRoom === 'call-chat'}
-              onRequirePass={() => openClaim('standard')}
-              onToast={showToast}
-            />
-          </div>
-
           <RooftopChatSection
             messages={chatMessages}
             guests={guests}
@@ -1411,6 +1423,13 @@ export function PartyApp() {
             totalCount={totalCount}
             sending={chatSending}
             soundEnabled={chatSoundEnabled}
+            callPeers={callUiState.peers}
+            inCall={callUiState.inCall}
+            callSeconds={callUiState.callSeconds}
+            showGameInChat={showGameInChat}
+            onStartOrJoinCall={() => voiceCallRef.current?.joinCall()}
+            onOpenCallScreen={() => voiceCallRef.current?.openCallScreen()}
+            onToggleGameInChat={() => setShowGameInChat((v) => !v)}
             onToggleSound={() => setChatSoundEnabled((v) => !v)}
             onRefreshChat={() => void syncChat()}
             onStickerEffect={(stickerId) => {
@@ -1433,6 +1452,20 @@ export function PartyApp() {
             onOpenJoinVip={() => openClaim('aiub-vip')}
             onJumpToGuests={() => selectRoom('rooftop', 'guests')}
           />
+
+          {showGameInChat && (
+            <div className="mx-auto max-w-[1260px] px-4 pb-8 sm:px-6">
+              <LiveAddaGame
+                currentPass={lockedPass}
+                guests={guests}
+                callPeers={callUiState.peers}
+                isActive={activeRoom === 'call-chat' && showGameInChat}
+                onRequirePass={() => openClaim('standard')}
+                onPostQuestionToChat={(txt) => void handleSendChatMessage({ text: txt })}
+                onToast={showToast}
+              />
+            </div>
+          )}
         </div>
 
         {/* ROOM 3: BBQ FEAST (Photorealistic Serving Theater + 3-Style Thali + Unlimited ৳0 Buffet) */}

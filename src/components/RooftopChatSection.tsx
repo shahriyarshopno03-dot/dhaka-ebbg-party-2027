@@ -16,10 +16,13 @@ import {
   RefreshCw,
   ArrowDown,
   CheckCheck,
+  PhoneCall,
+  Trophy,
 } from 'lucide-react';
 import {
   CHAT_REACT_META,
   CHAT_STICKERS,
+  type CallPeer,
   type ChatMessage,
   type ChatReactKey,
   type ChatReplyRef,
@@ -35,6 +38,13 @@ interface RooftopChatSectionProps {
   totalCount: number;
   sending: boolean;
   soundEnabled: boolean;
+  callPeers?: CallPeer[];
+  inCall?: boolean;
+  callSeconds?: number;
+  showGameInChat?: boolean;
+  onStartOrJoinCall?: () => void;
+  onOpenCallScreen?: () => void;
+  onToggleGameInChat?: () => void;
   onToggleSound: () => void;
   onRefreshChat?: () => void;
   onStickerEffect?: (stickerId: ChatStickerId) => void;
@@ -118,6 +128,12 @@ function renderMessageText(text: string) {
   );
 }
 
+function formatCallDuration(secs: number): string {
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
 export function RooftopChatSection({
   messages,
   guests,
@@ -125,6 +141,13 @@ export function RooftopChatSection({
   totalCount,
   sending,
   soundEnabled,
+  callPeers = [],
+  inCall = false,
+  callSeconds = 0,
+  showGameInChat = true,
+  onStartOrJoinCall,
+  onOpenCallScreen,
+  onToggleGameInChat,
   onToggleSound,
   onRefreshChat,
   onStickerEffect,
@@ -308,6 +331,46 @@ export function RooftopChatSection({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Messenger/Instagram-style Live Call Button */}
+            {(onStartOrJoinCall || onOpenCallScreen) && (
+              <button
+                type="button"
+                onClick={() => (inCall ? onOpenCallScreen?.() : onStartOrJoinCall?.())}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-extrabold transition active:scale-95 ${
+                  inCall
+                    ? 'border-emerald-300 bg-emerald-500 text-[#031B11] shadow-[0_0_22px_rgba(16,185,129,0.55)] hover:bg-emerald-400'
+                    : callPeers.length > 0
+                      ? 'animate-pulse border-emerald-400/80 bg-emerald-500/25 text-emerald-100 shadow-[0_0_20px_rgba(16,185,129,0.4)] hover:bg-emerald-500/35'
+                      : 'border-emerald-400/60 bg-gradient-to-r from-emerald-500/30 to-teal-500/25 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.28)] hover:border-emerald-300 hover:bg-emerald-500/35'
+                }`}
+              >
+                <PhoneCall className={`h-3.5 w-3.5 ${inCall || callPeers.length > 0 ? 'animate-pulse' : ''}`} />
+                <span>
+                  {inCall
+                    ? `On Call · ${formatCallDuration(callSeconds)}`
+                    : callPeers.length > 0
+                      ? `Join Call (${callPeers.length})`
+                      : 'Call'}
+                </span>
+              </button>
+            )}
+
+            {/* Adda Game Toggle Pill */}
+            {onToggleGameInChat && (
+              <button
+                type="button"
+                onClick={onToggleGameInChat}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-extrabold transition active:scale-95 ${
+                  showGameInChat
+                    ? 'border-gold bg-gold/25 text-gold-light shadow-[0_0_14px_rgba(255,202,98,0.25)]'
+                    : 'border-white/15 bg-black/35 text-cream/85 hover:border-gold/55 hover:text-gold-light'
+                }`}
+              >
+                <Trophy className="h-3.5 w-3.5" />
+                <span>Adda Game</span>
+              </button>
+            )}
+
             {/* Filter Tabs */}
             <div className="inline-flex rounded-full border border-white/12 bg-black/35 p-0.5 text-[11px] font-bold">
               {(
@@ -388,9 +451,106 @@ export function RooftopChatSection({
         <div className="flex items-center gap-2 border-b border-gold/20 bg-gradient-to-r from-amber-500/[0.12] via-ember/[0.08] to-gold/[0.12] px-4 py-1.5 text-[11px] sm:px-6">
           <span className="shrink-0 font-black uppercase tracking-wider text-gold">📌 Pinned:</span>
           <span className="truncate font-bangla font-semibold text-amber-100/95">
-            11:00 PM Grilling LIVE 🔥 • 12:00 AM Magic Door &amp; Worldwide 4K Fireworks TV 🎆 • A–Z প্লেয়ার গেম খেলো উপরে!
+            11:00 PM Grilling LIVE 🔥 • 12:00 AM Magic Door &amp; Worldwide 4K Fireworks TV 🎆 • HD ভয়েস কল ও A–Z গেম এখন চ্যাটের ভিতরেই!
           </span>
         </div>
+
+        {/* Messenger/Instagram-Style In-Chat Call Strip */}
+        {(onStartOrJoinCall || onOpenCallScreen) && (
+          <div
+            className={`flex flex-col gap-2 border-b px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-6 ${
+              inCall || callPeers.length > 0
+                ? 'border-emerald-400/35 bg-gradient-to-r from-emerald-600/20 via-teal-600/15 to-emerald-600/20'
+                : 'border-white/[0.08] bg-gradient-to-r from-emerald-950/35 via-black/30 to-indigo-950/35'
+            }`}
+          >
+            {inCall || callPeers.length > 0 ? (
+              <>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {/* Stacked caller avatar initials */}
+                  <div className="flex -space-x-2">
+                    {(callPeers.length > 0 ? callPeers.slice(0, 4) : [{ peerId: 'self', name: lockedPass?.name || 'You', tier: lockedPass?.tier || 'standard' }]).map((p) => {
+                      const isVipPeer = p.tier === 'aiub-vip';
+                      return (
+                        <span
+                          key={p.peerId}
+                          title={p.name}
+                          className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-black ring-2 ring-[#071512] ${
+                            isVipPeer
+                              ? 'bg-gradient-to-br from-gold-light to-gold-foil text-[#140E02]'
+                              : 'bg-emerald-500 text-[#031B11]'
+                          }`}
+                        >
+                          {p.name.slice(0, 1).toUpperCase()}
+                        </span>
+                      );
+                    })}
+                  </div>
+                  {/* Animated equalizer wave */}
+                  <div className="flex h-4 items-end gap-[2px]" aria-hidden="true">
+                    <span className="h-2.5 w-[2.5px] animate-pulse rounded-full bg-emerald-300" />
+                    <span className="h-4 w-[2.5px] animate-pulse rounded-full bg-emerald-400 [animation-delay:120ms]" />
+                    <span className="h-3 w-[2.5px] animate-pulse rounded-full bg-emerald-200 [animation-delay:240ms]" />
+                    <span className="h-2 w-[2.5px] animate-pulse rounded-full bg-emerald-300 [animation-delay:320ms]" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-extrabold text-emerald-100">
+                      {inCall
+                        ? `You're live in Group Call · ${formatCallDuration(callSeconds)}`
+                        : `${callPeers.length} friend${callPeers.length === 1 ? '' : 's'} talking live in HD Voice`}
+                    </p>
+                    <p className="truncate text-[10px] font-semibold text-emerald-200/80">
+                      {callPeers.length > 0
+                        ? callPeers.slice(0, 3).map((p) => p.name.split(/\s+/)[0]).join(', ') +
+                          (callPeers.length > 3 ? ` +${callPeers.length - 3}` : '')
+                        : 'Waiting for friends to hop in • HD 48kHz Opus'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => (inCall ? onOpenCallScreen?.() : onStartOrJoinCall?.())}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400 px-3.5 py-1.5 text-[11px] font-black text-[#031B11] shadow-[0_0_16px_rgba(52,211,153,0.45)] transition hover:bg-emerald-300 active:scale-95"
+                  >
+                    <PhoneCall className="h-3.5 w-3.5" />
+                    {inCall ? 'Open Call' : 'Join Call'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex min-w-0 items-center gap-2 text-xs text-cream/90">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40">
+                    <PhoneCall className="h-3.5 w-3.5" />
+                  </span>
+                  <p className="font-bangla text-[11px] leading-snug sm:truncate sm:text-xs">
+                    Start <span className="font-bold text-emerald-200">HD Voice Call</span> &amp; play <span className="font-bold text-gold-light">A–Z Guess</span> together
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onStartOrJoinCall?.()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/60 bg-emerald-500/20 px-3 py-1 text-[11px] font-extrabold text-emerald-200 transition hover:bg-emerald-500/35 active:scale-95"
+                  >
+                    <PhoneCall className="h-3 w-3" />
+                    Start Call
+                  </button>
+                  {onToggleGameInChat && (
+                    <button
+                      type="button"
+                      onClick={onToggleGameInChat}
+                      className="inline-flex items-center gap-1 rounded-full border border-gold/45 bg-gold/15 px-3 py-1 text-[11px] font-extrabold text-gold-light transition hover:bg-gold/25 active:scale-95"
+                    >
+                      🎮 A–Z Game
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Live Message Stream */}
         <div className="relative">

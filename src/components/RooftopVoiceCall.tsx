@@ -1,26 +1,55 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import {
   Crown,
   Hand,
   Headphones,
+  Maximize2,
+  MessageCircle,
   Mic,
   MicOff,
   PhoneCall,
   PhoneOff,
-  Radio,
+  ShieldCheck,
+  Smile,
   Sparkles,
-  Users,
+  Trophy,
   Volume2,
+  VolumeX,
+  Wifi,
+  X,
 } from 'lucide-react';
 import type { CallPeer, CallSignal, GuestEntry } from '@/lib/types';
 import { audioEngine } from '@/lib/audio-engine';
+import { LiveAddaGame } from './LiveAddaGame';
+
+export interface VoiceCallHandle {
+  joinCall: () => void;
+  openCallScreen: () => void;
+  leaveCall: () => void;
+}
+
+export interface VoiceCallPublicState {
+  inCall: boolean;
+  peers: CallPeer[];
+  callSeconds: number;
+}
 
 interface RooftopVoiceCallProps {
   currentPass: GuestEntry | null;
+  guests: GuestEntry[];
   onRequirePass: () => void;
-  onPeerCountChange?: (count: number) => void;
+  onCallStateChange?: (state: VoiceCallPublicState) => void;
+  onPauseJukebox?: () => void;
+  onSendChatNotice?: (text: string) => void;
   onToast: (msg: string) => void;
 }
 
@@ -28,10 +57,12 @@ const ICE_CONFIG: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
   ],
 };
 
-const CALL_REACTIONS = ['👏', '😂', '🔥', '🎆', '🍗'];
+const CALL_REACTIONS = ['😂', '🔥', '❤️', '👏', '🎆', '🍗'];
 
 function makePeerId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -40,711 +71,1221 @@ function makePeerId(): string {
   return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-export function RooftopVoiceCall({
-  currentPass,
-  onRequirePass,
-  onPeerCountChange,
-  onToast,
-}: RooftopVoiceCallProps) {
-  const [peers, setPeers] = useState<CallPeer[]>([]);
-  const [inCall, setInCall] = useState(false);
-  const [joining, setJoining] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [listenOnly, setListenOnly] = useState(false);
-  const [handRaised, setHandRaised] = useState(false);
-  const [speakingMap, setSpeakingMap] = useState<Record<string, boolean>>({});
-  const [callSeconds, setCallSeconds] = useState(0);
-  const [connStatus, setConnStatus] = useState<'idle' | 'connecting' | 'hd' | 'listen'>('idle');
-  const [myPeerId, setMyPeerId] = useState('');
-
-  const myPeerIdRef = useRef('');
-  const localStreamRef = useRef<MediaStream | null>(null);
-  const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
-  const remoteAudiosRef = useRef<Map<string, HTMLAudioElement>>(new Map());
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const analysersRef = useRef<Map<string, { analyser: AnalyserNode; data: Uint8Array<ArrayBuffer> }>>(
-    new Map()
-  );
-  const pendingReactionRef = useRef<string | null>(null);
-  const mutedRef = useRef(false);
-  const handRef = useRef(false);
-  const inCallRef = useRef(false);
-  const passRef = useRef<GuestEntry | null>(currentPass);
-
-  useEffect(() => {
-    passRef.current = currentPass;
-  }, [currentPass]);
-  useEffect(() => {
-    mutedRef.current = muted;
-  }, [muted]);
-  useEffect(() => {
-    handRef.current = handRaised;
-  }, [handRaised]);
-  useEffect(() => {
-    inCallRef.current = inCall;
-  }, [inCall]);
-
-  useEffect(() => {
-    onPeerCountChange?.(peers.length);
-  }, [peers.length, onPeerCountChange]);
-
-  const attachAnalyser = useCallback((peerId: string, stream: MediaStream) => {
-    try {
-      if (!audioCtxRef.current) {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (!AudioCtx) return;
-        audioCtxRef.current = new AudioCtx();
-      }
-      const ctx = audioCtxRef.current;
-      if (ctx.state === 'suspended') {
-        void ctx.resume().catch(() => {});
-      }
-      const src = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.65;
-      src.connect(analyser);
-      const data = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
-      analysersRef.current.set(peerId, { analyser, data });
-    } catch {
-      // ignore if audio context unavailable
+// Enhance Opus fmtp parameters for clearer speech, FEC packet-loss recovery & smart DTX
+function tuneOpusSdp(sdp?: string): string | undefined {
+  if (!sdp) return sdp;
+  const lines = sdp.split('\r\n');
+  let opusPt: string | null = null;
+  for (const line of lines) {
+    const m = line.match(/^a=rtpmap:(\d+)\s+opus\/48000/i);
+    if (m) {
+      opusPt = m[1];
+      break;
     }
-  }, []);
+  }
+  if (!opusPt) return sdp;
+  const fmtpPrefix = `a=fmtp:${opusPt} `;
+  let patched = false;
+  const out = lines.map((line) => {
+    if (!line.startsWith(fmtpPrefix)) return line;
+    patched = true;
+    const params = new Map<string, string>();
+    line
+      .slice(fmtpPrefix.length)
+      .split(';')
+      .forEach((pair) => {
+        const [k, v] = pair.trim().split('=');
+        if (k) params.set(k, v ?? '');
+      });
+    params.set('useinbandfec', '1');
+    params.set('maxaveragebitrate', '64000');
+    params.set('dtx', '1');
+    const serialized = Array.from(params.entries())
+      .map(([k, v]) => (v === '' ? k : `${k}=${v}`))
+      .join(';');
+    return `${fmtpPrefix}${serialized}`;
+  });
+  if (!patched) {
+    out.push(`${fmtpPrefix}minptime=10;useinbandfec=1;maxaveragebitrate=64000;dtx=1`);
+  }
+  return out.join('\r\n');
+}
 
-  const postSignal = useCallback(
-    async (toPeerId: string, type: 'offer' | 'answer' | 'ice', payload: unknown) => {
-      if (!myPeerIdRef.current) return;
-      try {
-        await fetch('/api/call', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'signal',
-            fromPeerId: myPeerIdRef.current,
-            toPeerId,
-            type,
-            payload,
-          }),
-        });
-      } catch {
-        // ignore transient network blip
-      }
+function fmtDuration(s: number) {
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
+interface FloatingCallBurst {
+  id: number;
+  emoji: string;
+  leftPct: number;
+  sender?: string;
+}
+
+export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProps>(
+  function RooftopVoiceCall(
+    {
+      currentPass,
+      guests,
+      onRequirePass,
+      onCallStateChange,
+      onPauseJukebox,
+      onSendChatNotice,
+      onToast,
     },
-    []
-  );
+    ref
+  ) {
+    const [peers, setPeers] = useState<CallPeer[]>([]);
+    const [inCall, setInCall] = useState(false);
+    const [expanded, setExpanded] = useState(false);
+    const [showGameInCall, setShowGameInCall] = useState(false);
+    const [showReactBar, setShowReactBar] = useState(false);
+    const [joining, setJoining] = useState(false);
+    const [muted, setMuted] = useState(false);
+    const [speakerMuted, setSpeakerMuted] = useState(false);
+    const [speakerBoost, setSpeakerBoost] = useState<0.65 | 1>(1);
+    const [noiseFilter, setNoiseFilter] = useState(true);
+    const [listenOnly, setListenOnly] = useState(false);
+    const [handRaised, setHandRaised] = useState(false);
+    const [volumeMap, setVolumeMap] = useState<Record<string, number>>({});
+    const [callSeconds, setCallSeconds] = useState(0);
+    const [connStatus, setConnStatus] = useState<'idle' | 'connecting' | 'hd' | 'listen'>('idle');
+    const [myPeerId, setMyPeerId] = useState('');
+    const [bannerDismissed, setBannerDismissed] = useState(false);
+    const [bursts, setBursts] = useState<FloatingCallBurst[]>([]);
 
-  const closePeerConnection = useCallback((peerId: string) => {
-    const pc = pcsRef.current.get(peerId);
-    if (pc) {
+    const myPeerIdRef = useRef('');
+    const localStreamRef = useRef<MediaStream | null>(null);
+    const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+    const restartTimersRef = useRef<Map<string, number>>(new Map());
+    const remoteAudiosRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+    const audioCtxRef = useRef<AudioContext | null>(null);
+    const analysersRef = useRef<Map<string, { analyser: AnalyserNode; data: Uint8Array<ArrayBuffer> }>>(
+      new Map()
+    );
+    const pendingReactionRef = useRef<string | null>(null);
+    const seenPeerIdsRef = useRef<Set<string>>(new Set());
+    const seenReactionsRef = useRef<Map<string, number>>(new Map());
+    const mutedRef = useRef(false);
+    const handRef = useRef(false);
+    const inCallRef = useRef(false);
+    const speakerMutedRef = useRef(false);
+    const speakerBoostRef = useRef<0.65 | 1>(1);
+
+    useEffect(() => {
+      mutedRef.current = muted;
+    }, [muted]);
+    useEffect(() => {
+      handRef.current = handRaised;
+    }, [handRaised]);
+    useEffect(() => {
+      inCallRef.current = inCall;
+    }, [inCall]);
+    useEffect(() => {
+      speakerMutedRef.current = speakerMuted;
+      speakerBoostRef.current = speakerBoost;
+      remoteAudiosRef.current.forEach((el) => {
+        el.muted = speakerMuted;
+        el.volume = speakerBoost;
+      });
+    }, [speakerMuted, speakerBoost]);
+
+    useEffect(() => {
+      onCallStateChange?.({ inCall, peers, callSeconds });
+    }, [inCall, peers, callSeconds, onCallStateChange]);
+
+    const spawnBurst = useCallback((emoji: string, sender?: string) => {
+      const id = Date.now() + Math.floor(Math.random() * 10000);
+      const leftPct = 18 + Math.random() * 64;
+      setBursts((prev) => [...prev.slice(-10), { id, emoji, leftPct, sender }]);
+      window.setTimeout(() => {
+        setBursts((prev) => prev.filter((b) => b.id !== id));
+      }, 2400);
+    }, []);
+
+    const attachAnalyser = useCallback((peerId: string, stream: MediaStream) => {
       try {
-        pc.onicecandidate = null;
-        pc.ontrack = null;
-        pc.close();
+        if (!audioCtxRef.current) {
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          if (!AudioCtx) return;
+          audioCtxRef.current = new AudioCtx();
+        }
+        const ctx = audioCtxRef.current;
+        if (ctx.state === 'suspended') {
+          void ctx.resume().catch(() => {});
+        }
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.62;
+        src.connect(analyser);
+        const data = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+        analysersRef.current.set(peerId, { analyser, data });
       } catch {
-        // ignore
+        // ignore if audio context blocked
       }
-      pcsRef.current.delete(peerId);
-    }
-    const audioEl = remoteAudiosRef.current.get(peerId);
-    if (audioEl) {
-      try {
-        audioEl.srcObject = null;
-        audioEl.remove();
-      } catch {
-        // ignore
-      }
-      remoteAudiosRef.current.delete(peerId);
-    }
-    analysersRef.current.delete(peerId);
-  }, []);
+    }, []);
 
-  const createPeerConnection = useCallback(
-    (otherPeerId: string): RTCPeerConnection => {
-      const existing = pcsRef.current.get(otherPeerId);
-      if (existing) return existing;
-
-      const pc = new RTCPeerConnection(ICE_CONFIG);
-      pcsRef.current.set(otherPeerId, pc);
-
-      if (localStreamRef.current) {
-        for (const track of localStreamRef.current.getTracks()) {
-          pc.addTrack(track, localStreamRef.current);
-        }
-      } else {
-        // Listen-only transceiver so we can still receive remote HD voice
-        pc.addTransceiver('audio', { direction: 'recvonly' });
-      }
-
-      pc.onicecandidate = (e) => {
-        if (e.candidate) {
-          void postSignal(otherPeerId, 'ice', e.candidate.toJSON());
-        }
-      };
-
-      pc.ontrack = (e) => {
-        const stream = e.streams[0];
-        if (!stream) return;
-        let audioEl = remoteAudiosRef.current.get(otherPeerId);
-        if (!audioEl) {
-          audioEl = document.createElement('audio');
-          audioEl.autoplay = true;
-          audioEl.setAttribute('playsinline', 'true');
-          audioEl.style.display = 'none';
-          document.body.appendChild(audioEl);
-          remoteAudiosRef.current.set(otherPeerId, audioEl);
-        }
-        audioEl.srcObject = stream;
-        void audioEl.play().catch(() => {});
-        attachAnalyser(otherPeerId, stream);
-        setConnStatus('hd');
-      };
-
-      pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
-          closePeerConnection(otherPeerId);
-        }
-      };
-
-      return pc;
-    },
-    [attachAnalyser, closePeerConnection, postSignal]
-  );
-
-  const handleIncomingSignal = useCallback(
-    async (sig: CallSignal) => {
-      if (!inCallRef.current) return;
-      const pc = createPeerConnection(sig.fromPeerId);
-      try {
-        if (sig.type === 'offer') {
-          await pc.setRemoteDescription(new RTCSessionDescription(sig.payload as RTCSessionDescriptionInit));
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          await postSignal(sig.fromPeerId, 'answer', answer);
-        } else if (sig.type === 'answer') {
-          if (pc.signalingState !== 'stable') {
-            await pc.setRemoteDescription(new RTCSessionDescription(sig.payload as RTCSessionDescriptionInit));
-          }
-        } else if (sig.type === 'ice' && sig.payload) {
-          await pc.addIceCandidate(new RTCIceCandidate(sig.payload as RTCIceCandidateInit));
-        }
-      } catch {
-        // ignore negotiation race
-      }
-    },
-    [createPeerConnection, postSignal]
-  );
-
-  const leaveCall = useCallback(
-    async (silent = false) => {
-      const pid = myPeerIdRef.current;
-      inCallRef.current = false;
-      setInCall(false);
-      setConnStatus('idle');
-      setCallSeconds(0);
-      setSpeakingMap({});
-      setHandRaised(false);
-
-      for (const otherId of Array.from(pcsRef.current.keys())) {
-        closePeerConnection(otherId);
-      }
-      if (localStreamRef.current) {
-        for (const t of localStreamRef.current.getTracks()) t.stop();
-        localStreamRef.current = null;
-      }
-      analysersRef.current.clear();
-
-      if (pid) {
-        myPeerIdRef.current = '';
-        setMyPeerId('');
+    const postSignal = useCallback(
+      async (toPeerId: string, type: 'offer' | 'answer' | 'ice', payload: unknown) => {
+        if (!myPeerIdRef.current) return;
         try {
           await fetch('/api/call', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'leave', peerId: pid }),
+            body: JSON.stringify({
+              action: 'signal',
+              fromPeerId: myPeerIdRef.current,
+              toPeerId,
+              type,
+              payload,
+            }),
           });
+        } catch {
+          // ignore transient network blip
+        }
+      },
+      []
+    );
+
+    const closePeerConnection = useCallback((peerId: string) => {
+      const rt = restartTimersRef.current.get(peerId);
+      if (rt) {
+        window.clearTimeout(rt);
+        restartTimersRef.current.delete(peerId);
+      }
+      const pc = pcsRef.current.get(peerId);
+      if (pc) {
+        try {
+          pc.onicecandidate = null;
+          pc.ontrack = null;
+          pc.oniceconnectionstatechange = null;
+          pc.close();
         } catch {
           // ignore
         }
-        setPeers((prev) => prev.filter((p) => p.peerId !== pid));
+        pcsRef.current.delete(peerId);
       }
-      if (!silent) {
-        onToast('Left the Rooftop Voice Stage 👋');
-      }
-    },
-    [closePeerConnection, onToast]
-  );
-
-  const joinCall = async () => {
-    if (!currentPass) {
-      onRequirePass();
-      return;
-    }
-    if (joining || inCall) return;
-    setJoining(true);
-    setConnStatus('connecting');
-
-    let gotMic = false;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          channelCount: 1,
-          sampleRate: 48000,
-        },
-        video: false,
-      });
-      localStreamRef.current = stream;
-      gotMic = true;
-      setListenOnly(false);
-      setMuted(false);
-    } catch {
-      localStreamRef.current = null;
-      setListenOnly(true);
-      setMuted(true);
-    }
-
-    const pid = makePeerId();
-    myPeerIdRef.current = pid;
-    setMyPeerId(pid);
-    if (gotMic && localStreamRef.current) {
-      attachAnalyser(pid, localStreamRef.current);
-    }
-
-    try {
-      const res = await fetch('/api/call', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'join',
-          peerId: pid,
-          name: currentPass.name,
-          tier: currentPass.tier,
-          role: currentPass.role,
-          passCode: currentPass.passCode,
-          muted: !gotMic,
-        }),
-      });
-      const data = (await res.json()) as { peers?: CallPeer[] };
-      inCallRef.current = true;
-      setInCall(true);
-      setConnStatus(gotMic ? 'hd' : 'listen');
-      audioEngine.playPassStamp();
-
-      const nextPeers = Array.isArray(data.peers) ? data.peers : [];
-      setPeers(nextPeers);
-
-      // Deterministic offerer rule (myPeerId < otherPeerId) avoids SDP glare
-      for (const other of nextPeers) {
-        if (other.peerId === pid) continue;
-        if (pid < other.peerId) {
-          const pc = createPeerConnection(other.peerId);
-          const offer = await pc.createOffer({ offerToReceiveAudio: true });
-          await pc.setLocalDescription(offer);
-          await postSignal(other.peerId, 'offer', offer);
+      const audioEl = remoteAudiosRef.current.get(peerId);
+      if (audioEl) {
+        try {
+          audioEl.srcObject = null;
+          audioEl.remove();
+        } catch {
+          // ignore
         }
+        remoteAudiosRef.current.delete(peerId);
       }
+      analysersRef.current.delete(peerId);
+    }, []);
 
-      if (gotMic) {
-        onToast('🎙️ Connected to HD Voice Stage! Shobai shunte pacche!');
-      } else {
-        onToast('🎧 Joined in Listen-Only mode (mic unavailable/denied).');
+    const createPeerConnection = useCallback(
+      (otherPeerId: string): RTCPeerConnection => {
+        const existing = pcsRef.current.get(otherPeerId);
+        if (existing) return existing;
+
+        const pc = new RTCPeerConnection(ICE_CONFIG);
+        pcsRef.current.set(otherPeerId, pc);
+
+        if (localStreamRef.current) {
+          for (const track of localStreamRef.current.getTracks()) {
+            pc.addTrack(track, localStreamRef.current);
+          }
+        } else {
+          pc.addTransceiver('audio', { direction: 'recvonly' });
+        }
+
+        pc.onicecandidate = (e) => {
+          if (e.candidate) {
+            void postSignal(otherPeerId, 'ice', e.candidate.toJSON());
+          }
+        };
+
+        pc.ontrack = (e) => {
+          const stream = e.streams[0];
+          if (!stream) return;
+          let audioEl = remoteAudiosRef.current.get(otherPeerId);
+          if (!audioEl) {
+            audioEl = document.createElement('audio');
+            audioEl.autoplay = true;
+            audioEl.setAttribute('playsinline', 'true');
+            audioEl.style.display = 'none';
+            document.body.appendChild(audioEl);
+            remoteAudiosRef.current.set(otherPeerId, audioEl);
+          }
+          audioEl.muted = speakerMutedRef.current;
+          audioEl.volume = speakerBoostRef.current;
+          audioEl.srcObject = stream;
+          void audioEl.play().catch(() => {});
+          attachAnalyser(otherPeerId, stream);
+          setConnStatus('hd');
+        };
+
+        pc.oniceconnectionstatechange = () => {
+          const state = pc.iceConnectionState;
+          if (state === 'connected' || state === 'completed') {
+            const rt = restartTimersRef.current.get(otherPeerId);
+            if (rt) {
+              window.clearTimeout(rt);
+              restartTimersRef.current.delete(otherPeerId);
+            }
+          } else if (state === 'disconnected') {
+            if (!restartTimersRef.current.has(otherPeerId)) {
+              const timer = window.setTimeout(() => {
+                restartTimersRef.current.delete(otherPeerId);
+                if (
+                  inCallRef.current &&
+                  pc.iceConnectionState === 'disconnected' &&
+                  myPeerIdRef.current &&
+                  myPeerIdRef.current < otherPeerId
+                ) {
+                  pc.createOffer({ iceRestart: true, offerToReceiveAudio: true })
+                    .then(async (offer) => {
+                      const tuned = { ...offer, sdp: tuneOpusSdp(offer.sdp) };
+                      await pc.setLocalDescription(tuned);
+                      await postSignal(otherPeerId, 'offer', tuned);
+                    })
+                    .catch(() => {});
+                }
+              }, 3500);
+              restartTimersRef.current.set(otherPeerId, timer);
+            }
+          } else if (state === 'failed' || state === 'closed') {
+            closePeerConnection(otherPeerId);
+          }
+        };
+
+        return pc;
+      },
+      [attachAnalyser, closePeerConnection, postSignal]
+    );
+
+    const handleIncomingSignal = useCallback(
+      async (sig: CallSignal) => {
+        if (!inCallRef.current) return;
+        const pc = createPeerConnection(sig.fromPeerId);
+        try {
+          if (sig.type === 'offer') {
+            await pc.setRemoteDescription(
+              new RTCSessionDescription(sig.payload as RTCSessionDescriptionInit)
+            );
+            const answer = await pc.createAnswer();
+            const tuned = { ...answer, sdp: tuneOpusSdp(answer.sdp) };
+            await pc.setLocalDescription(tuned);
+            await postSignal(sig.fromPeerId, 'answer', tuned);
+          } else if (sig.type === 'answer') {
+            if (pc.signalingState !== 'stable') {
+              await pc.setRemoteDescription(
+                new RTCSessionDescription(sig.payload as RTCSessionDescriptionInit)
+              );
+            }
+          } else if (sig.type === 'ice' && sig.payload) {
+            await pc.addIceCandidate(new RTCIceCandidate(sig.payload as RTCIceCandidateInit));
+          }
+        } catch {
+          // ignore negotiation race
+        }
+      },
+      [createPeerConnection, postSignal]
+    );
+
+    const leaveCall = useCallback(
+      async (silent = false) => {
+        const pid = myPeerIdRef.current;
+        inCallRef.current = false;
+        setInCall(false);
+        setExpanded(false);
+        setShowGameInCall(false);
+        setShowReactBar(false);
+        setConnStatus('idle');
+        setCallSeconds(0);
+        setVolumeMap({});
+        setHandRaised(false);
+        seenPeerIdsRef.current.clear();
+
+        for (const otherId of Array.from(pcsRef.current.keys())) {
+          closePeerConnection(otherId);
+        }
+        if (localStreamRef.current) {
+          for (const t of localStreamRef.current.getTracks()) t.stop();
+          localStreamRef.current = null;
+        }
+        analysersRef.current.clear();
+
+        if (!silent) {
+          audioEngine.playCallLeaveChime();
+          onToast('Call ended 👋');
+        }
+
+        if (pid) {
+          myPeerIdRef.current = '';
+          setMyPeerId('');
+          try {
+            await fetch('/api/call', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'leave', peerId: pid }),
+            });
+          } catch {
+            // ignore
+          }
+          setPeers((prev) => prev.filter((p) => p.peerId !== pid));
+        }
+      },
+      [closePeerConnection, onToast]
+    );
+
+    const joinCall = useCallback(async () => {
+      if (!currentPass) {
+        onRequirePass();
+        return;
       }
-    } catch {
-      await leaveCall(true);
-      onToast('Could not connect to Voice Stage right now. Try again!');
-    } finally {
-      setJoining(false);
-    }
-  };
+      if (inCallRef.current) {
+        setExpanded(true);
+        return;
+      }
+      if (joining) return;
 
-  // Poll active call peers when idle (every 8s when tab visible) OR run heartbeat + signal sync when in call (every 2s)
-  useEffect(() => {
-    let active = true;
-    const pollIdle = async () => {
-      if (inCallRef.current || document.visibilityState !== 'visible') return;
+      setJoining(true);
+      setExpanded(true);
+      setBannerDismissed(false);
+      setConnStatus('connecting');
+      onPauseJukebox?.();
+      audioEngine.playCallRingTone();
+
+      let gotMic = false;
       try {
-        const res = await fetch('/api/call', { cache: 'no-store' });
-        if (!res.ok) return;
-        const data = (await res.json()) as { peers?: CallPeer[] };
-        if (active && Array.isArray(data.peers)) {
-          setPeers(data.peers);
-        }
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: noiseFilter,
+            autoGainControl: true,
+            channelCount: 1,
+            sampleRate: 48000,
+          },
+          video: false,
+        });
+        localStreamRef.current = stream;
+        gotMic = true;
+        setListenOnly(false);
+        setMuted(false);
       } catch {
-        // ignore
+        localStreamRef.current = null;
+        setListenOnly(true);
+        setMuted(true);
       }
-    };
-    void pollIdle();
-    const idleTimer = window.setInterval(pollIdle, 8000);
-    return () => {
-      active = false;
-      window.clearInterval(idleTimer);
-    };
-  }, []);
 
-  useEffect(() => {
-    if (!inCall) return;
-    let active = true;
-    const beat = async () => {
-      const pid = myPeerIdRef.current;
-      if (!pid || !inCallRef.current) return;
-      const reaction = pendingReactionRef.current || undefined;
-      pendingReactionRef.current = null;
+      const pid = makePeerId();
+      myPeerIdRef.current = pid;
+      setMyPeerId(pid);
+      seenPeerIdsRef.current = new Set([pid]);
+      if (gotMic && localStreamRef.current) {
+        attachAnalyser(pid, localStreamRef.current);
+      }
+
       try {
         const res = await fetch('/api/call', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            action: 'heartbeat',
+            action: 'join',
             peerId: pid,
-            muted: mutedRef.current,
-            handRaised: handRef.current,
-            ...(reaction ? { reaction } : {}),
+            name: currentPass.name,
+            tier: currentPass.tier,
+            role: currentPass.role,
+            passCode: currentPass.passCode,
+            muted: !gotMic,
           }),
         });
-        if (!res.ok) return;
-        const data = (await res.json()) as { peers?: CallPeer[]; signals?: CallSignal[] };
-        if (!active) return;
+        const data = (await res.json()) as { peers?: CallPeer[] };
+        inCallRef.current = true;
+        setInCall(true);
+        setConnStatus(gotMic ? 'hd' : 'listen');
+        audioEngine.playCallJoinChime();
+
         const nextPeers = Array.isArray(data.peers) ? data.peers : [];
-        setPeers(nextPeers);
+        // Ensure local peer always renders immediately in call UI even if signaling is delayed
+        const hasMe = nextPeers.some((p) => p.peerId === pid);
+        const mergedPeers = hasMe
+          ? nextPeers
+          : [
+              ...nextPeers,
+              {
+                peerId: pid,
+                name: currentPass.name,
+                tier: currentPass.tier,
+                role: currentPass.role,
+                passCode: currentPass.passCode,
+                muted: !gotMic,
+                handRaised: false,
+                joinedAtMs: Date.now(),
+              },
+            ];
+        setPeers(mergedPeers);
+        for (const p of mergedPeers) seenPeerIdsRef.current.add(p.peerId);
 
-        // Clean up departed peers
-        const activeIds = new Set(nextPeers.map((p) => p.peerId));
-        for (const knownId of Array.from(pcsRef.current.keys())) {
-          if (!activeIds.has(knownId)) closePeerConnection(knownId);
-        }
-
-        // Initiate offers to newly joined peers where we are the deterministic offerer
-        for (const other of nextPeers) {
+        for (const other of mergedPeers) {
           if (other.peerId === pid) continue;
-          if (!pcsRef.current.has(other.peerId) && pid < other.peerId) {
+          if (pid < other.peerId) {
             const pc = createPeerConnection(other.peerId);
             const offer = await pc.createOffer({ offerToReceiveAudio: true });
-            await pc.setLocalDescription(offer);
-            await postSignal(other.peerId, 'offer', offer);
+            const tuned = { ...offer, sdp: tuneOpusSdp(offer.sdp) };
+            await pc.setLocalDescription(tuned);
+            await postSignal(other.peerId, 'offer', tuned);
           }
         }
 
-        // Consume incoming SDP/ICE signals
-        if (Array.isArray(data.signals)) {
-          for (const sig of data.signals) {
-            await handleIncomingSignal(sig);
-          }
+        if (gotMic) {
+          onToast('🎙️ Connected — HD 48kHz Opus Voice!');
+        } else {
+          onToast('🎧 Joined Listen-Only (mic unavailable).');
         }
       } catch {
-        // ignore
+        // Keep friendly error toast and exit cleanly
+        await leaveCall(true);
+        onToast('Could not connect to call right now. Try again!');
+      } finally {
+        setJoining(false);
       }
-    };
-    const timer = window.setInterval(beat, 2000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [inCall, closePeerConnection, createPeerConnection, handleIncomingSignal, postSignal]);
+    }, [
+      attachAnalyser,
+      createPeerConnection,
+      currentPass,
+      joining,
+      leaveCall,
+      noiseFilter,
+      onPauseJukebox,
+      onRequirePass,
+      onToast,
+      postSignal,
+    ]);
 
-  // Speaking level ring detector (120ms lightweight check)
-  useEffect(() => {
-    if (!inCall) return;
-    const timer = window.setInterval(() => {
-      const next: Record<string, boolean> = {};
-      analysersRef.current.forEach((entry, pid) => {
-        if (pid === myPeerIdRef.current && mutedRef.current) {
-          next[pid] = false;
-          return;
+    useImperativeHandle(ref, () => ({
+      joinCall: () => void joinCall(),
+      openCallScreen: () => {
+        if (inCallRef.current) setExpanded(true);
+        else void joinCall();
+      },
+      leaveCall: () => void leaveCall(false),
+    }));
+
+    // Idle peer polling (8s when tab visible)
+    useEffect(() => {
+      let active = true;
+      const pollIdle = async () => {
+        if (inCallRef.current || document.visibilityState !== 'visible') return;
+        try {
+          const res = await fetch('/api/call', { cache: 'no-store' });
+          if (!res.ok) return;
+          const data = (await res.json()) as { peers?: CallPeer[] };
+          if (active && Array.isArray(data.peers)) {
+            setPeers(data.peers);
+          }
+        } catch {
+          // ignore
         }
-        entry.analyser.getByteFrequencyData(entry.data);
-        let sum = 0;
-        for (let i = 2; i < Math.min(28, entry.data.length); i++) {
-          sum += entry.data[i];
+      };
+      void pollIdle();
+      const idleTimer = window.setInterval(pollIdle, 8000);
+      return () => {
+        active = false;
+        window.clearInterval(idleTimer);
+      };
+    }, []);
+
+    // Active call 2s heartbeat & SDP/ICE signaling sync
+    useEffect(() => {
+      if (!inCall) return;
+      let active = true;
+      const beat = async () => {
+        const pid = myPeerIdRef.current;
+        if (!pid || !inCallRef.current) return;
+        const reaction = pendingReactionRef.current || undefined;
+        pendingReactionRef.current = null;
+        try {
+          const res = await fetch('/api/call', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'heartbeat',
+              peerId: pid,
+              muted: mutedRef.current,
+              handRaised: handRef.current,
+              ...(reaction ? { reaction } : {}),
+            }),
+          });
+          if (!res.ok) return;
+          const data = (await res.json()) as { peers?: CallPeer[]; signals?: CallSignal[] };
+          if (!active) return;
+          const nextPeers = Array.isArray(data.peers) ? data.peers : [];
+
+          // Detect newly joined callers & remote reactions
+          for (const p of nextPeers) {
+            if (p.peerId !== pid && !seenPeerIdsRef.current.has(p.peerId)) {
+              seenPeerIdsRef.current.add(p.peerId);
+              audioEngine.playCallJoinChime();
+              onToast(`🎙️ ${p.name} joined the call!`);
+            }
+            if (p.reaction && p.reactionAtMs) {
+              const prevTs = seenReactionsRef.current.get(p.peerId) || 0;
+              if (p.reactionAtMs > prevTs && p.peerId !== pid) {
+                seenReactionsRef.current.set(p.peerId, p.reactionAtMs);
+                spawnBurst(p.reaction, p.name);
+              }
+            }
+          }
+
+          setPeers(nextPeers);
+
+          const activeIds = new Set(nextPeers.map((p) => p.peerId));
+          for (const knownId of Array.from(pcsRef.current.keys())) {
+            if (!activeIds.has(knownId)) closePeerConnection(knownId);
+          }
+
+          for (const other of nextPeers) {
+            if (other.peerId === pid) continue;
+            if (!pcsRef.current.has(other.peerId) && pid < other.peerId) {
+              const pc = createPeerConnection(other.peerId);
+              const offer = await pc.createOffer({ offerToReceiveAudio: true });
+              const tuned = { ...offer, sdp: tuneOpusSdp(offer.sdp) };
+              await pc.setLocalDescription(tuned);
+              await postSignal(other.peerId, 'offer', tuned);
+            }
+          }
+
+          if (Array.isArray(data.signals)) {
+            for (const sig of data.signals) {
+              await handleIncomingSignal(sig);
+            }
+          }
+        } catch {
+          // ignore transient blip
         }
-        next[pid] = sum / 26 > 26;
-      });
-      setSpeakingMap(next);
-    }, 120);
-    return () => window.clearInterval(timer);
-  }, [inCall]);
+      };
+      const timer = window.setInterval(beat, 2000);
+      return () => {
+        active = false;
+        window.clearInterval(timer);
+      };
+    }, [inCall, closePeerConnection, createPeerConnection, handleIncomingSignal, onToast, postSignal, spawnBurst]);
 
-  // Call duration timer
-  useEffect(() => {
-    if (!inCall) return;
-    const timer = window.setInterval(() => setCallSeconds((s) => s + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, [inCall]);
+    // Real-time normalized voice amplitude (90ms) for Messenger-style ripple rings
+    useEffect(() => {
+      if (!inCall) return;
+      const timer = window.setInterval(() => {
+        const next: Record<string, number> = {};
+        analysersRef.current.forEach((entry, pid) => {
+          if (pid === myPeerIdRef.current && mutedRef.current) {
+            next[pid] = 0;
+            return;
+          }
+          entry.analyser.getByteFrequencyData(entry.data);
+          let sum = 0;
+          const bins = Math.min(28, entry.data.length);
+          for (let i = 2; i < bins; i++) sum += entry.data[i];
+          const avg = sum / Math.max(1, bins - 2);
+          next[pid] = avg > 18 ? Math.min(1, (avg - 18) / 85) : 0;
+        });
+        setVolumeMap(next);
+      }, 90);
+      return () => window.clearInterval(timer);
+    }, [inCall]);
 
-  // Graceful beacon leave when closing tab/page
-  useEffect(() => {
-    const onLeave = () => {
-      const pid = myPeerIdRef.current;
-      if (!pid || !navigator.sendBeacon) return;
-      const blob = new Blob([JSON.stringify({ action: 'leave', peerId: pid })], {
-        type: 'application/json',
-      });
-      navigator.sendBeacon('/api/call', blob);
-    };
-    window.addEventListener('pagehide', onLeave);
-    window.addEventListener('beforeunload', onLeave);
-    return () => {
-      window.removeEventListener('pagehide', onLeave);
-      window.removeEventListener('beforeunload', onLeave);
-      if (inCallRef.current) {
-        void leaveCall(true);
+    // Call duration timer
+    useEffect(() => {
+      if (!inCall) return;
+      const timer = window.setInterval(() => setCallSeconds((s) => s + 1), 1000);
+      return () => window.clearInterval(timer);
+    }, [inCall]);
+
+    // Cleanup on tab close
+    useEffect(() => {
+      const onLeave = () => {
+        const pid = myPeerIdRef.current;
+        if (!pid || !navigator.sendBeacon) return;
+        const blob = new Blob([JSON.stringify({ action: 'leave', peerId: pid })], {
+          type: 'application/json',
+        });
+        navigator.sendBeacon('/api/call', blob);
+      };
+      window.addEventListener('pagehide', onLeave);
+      window.addEventListener('beforeunload', onLeave);
+      return () => {
+        window.removeEventListener('pagehide', onLeave);
+        window.removeEventListener('beforeunload', onLeave);
+        if (inCallRef.current) void leaveCall(true);
+      };
+    }, [leaveCall]);
+
+    const toggleMute = () => {
+      if (listenOnly) {
+        onToast('🎧 Listen-Only mode — allow mic in browser settings to speak.');
+        return;
+      }
+      const next = !muted;
+      setMuted(next);
+      if (localStreamRef.current) {
+        for (const t of localStreamRef.current.getAudioTracks()) t.enabled = !next;
       }
     };
-  }, [leaveCall]);
 
-  const toggleMute = () => {
-    if (listenOnly) {
-      onToast('🎧 You are in Listen-Only mode (enable microphone permission to speak).');
-      return;
-    }
-    const next = !muted;
-    setMuted(next);
-    if (localStreamRef.current) {
-      for (const track of localStreamRef.current.getAudioTracks()) {
-        track.enabled = !next;
+    const toggleSpeaker = () => {
+      if (!speakerMuted && speakerBoost === 1) {
+        setSpeakerMuted(true);
+        onToast('🔇 Call audio muted');
+      } else if (speakerMuted) {
+        setSpeakerMuted(false);
+        setSpeakerBoost(0.65);
+        onToast('🔉 Speaker 65%');
+      } else {
+        setSpeakerBoost(1);
+        onToast('🔊 Speaker 100% HD');
       }
-    }
-  };
+    };
 
-  const toggleHand = () => {
-    const next = !handRaised;
-    setHandRaised(next);
-    audioEngine.playChatPop();
-    onToast(next ? '✋ Hand raised on the stage!' : 'Hand lowered.');
-  };
+    const toggleNoiseFilter = async () => {
+      const next = !noiseFilter;
+      setNoiseFilter(next);
+      const track = localStreamRef.current?.getAudioTracks()[0];
+      if (track && typeof track.applyConstraints === 'function') {
+        try {
+          await track.applyConstraints({
+            noiseSuppression: next,
+            echoCancellation: true,
+            autoGainControl: true,
+          });
+        } catch {
+          // unsupported browser constraint
+        }
+      }
+      onToast(next ? '✨ Crisp Voice Noise Filter ON' : 'Natural Mic Mode (Filter OFF)');
+    };
 
-  const sendCallReaction = (emoji: string) => {
-    pendingReactionRef.current = emoji;
-    audioEngine.playReactionPop();
-    setPeers((prev) =>
-      prev.map((p) =>
-        p.peerId === myPeerIdRef.current ? { ...p, reaction: emoji, reactionAtMs: Date.now() } : p
-      )
+    const toggleHand = () => {
+      const next = !handRaised;
+      setHandRaised(next);
+      audioEngine.playChatPop();
+      onToast(next ? '✋ Hand raised on call!' : 'Hand lowered.');
+    };
+
+    const sendCallReaction = (emoji: string) => {
+      pendingReactionRef.current = emoji;
+      audioEngine.playReactionPop();
+      spawnBurst(emoji, currentPass?.name || 'You');
+      setPeers((prev) =>
+        prev.map((p) =>
+          p.peerId === myPeerIdRef.current ? { ...p, reaction: emoji, reactionAtMs: Date.now() } : p
+        )
+      );
+      setShowReactBar(false);
+    };
+
+    const activeSpeaker = peers.find(
+      (p) => (volumeMap[p.peerId] || 0) > 0.14 && !p.muted
     );
-  };
 
-  const fmtDuration = (s: number) =>
-    `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const gridCols =
+      peers.length <= 1
+        ? 'grid-cols-1 max-w-[300px]'
+        : peers.length === 2
+          ? 'grid-cols-2 max-w-[560px]'
+          : peers.length <= 4
+            ? 'grid-cols-2 max-w-[580px]'
+            : 'grid-cols-2 sm:grid-cols-3 max-w-[760px]';
 
-  const nowMs = Date.now();
-
-  return (
-    <div className="studio-card overflow-hidden p-4 sm:p-5">
-      {/* Stage Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
-        <div className="flex items-center gap-2.5">
-          <div className="relative flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-cyan-500 text-[#051812] shadow-[0_0_24px_rgba(16,185,129,0.4)]">
-            <Radio className="h-5 w-5" />
-            {peers.length > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-500 text-[8px] font-black text-white ring-2 ring-[#0C1329]">
-                {peers.length}
-              </span>
-            )}
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-xl font-black uppercase tracking-wide text-cream sm:text-2xl">
-                Rooftop HD Voice Stage
-              </h2>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
-                  inCall
-                    ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50'
-                    : 'bg-white/10 text-gold-light ring-1 ring-white/15'
-                }`}
-              >
-                <span className={`h-1.5 w-1.5 rounded-full ${inCall ? 'animate-pulse bg-emerald-400' : 'bg-gold'}`} />
-                {inCall ? (connStatus === 'listen' ? 'Listen Only' : `HD 48kHz • ${fmtDuration(callSeconds)}`) : 'Live Voice Room'}
-              </span>
-            </div>
-            <p className="font-bangla text-xs text-slateMuted">
-              বন্ধুদের সাথে সরাসরি লাইভ কলে আড্ডা দাও — ক্রিস্টাল ক্লিয়ার ভয়েস! 🎙️
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-black/30 px-2.5 py-1 text-[11px] font-bold text-cream">
-            <Users className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="tabular-nums">{peers.length}</span> on stage
-          </span>
-          {!inCall ? (
-            <button
-              type="button"
-              disabled={joining}
-              onClick={joinCall}
-              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 px-4 py-2 text-xs font-black uppercase tracking-wide text-[#041812] shadow-[0_0_24px_rgba(16,185,129,0.45)] transition hover:brightness-110 active:scale-95 disabled:opacity-60"
-            >
-              <PhoneCall className="h-3.5 w-3.5" />
-              {joining ? 'Joining...' : 'Join Voice'}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void leaveCall(false)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-red-400/60 bg-red-600/85 px-4 py-2 text-xs font-black uppercase tracking-wide text-white shadow-lg transition hover:bg-red-500 active:scale-95"
-            >
-              <PhoneOff className="h-3.5 w-3.5" />
-              Leave
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Live Speakers Avatar Grid */}
-      <div className="mt-4">
-        {peers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-black/25 px-4 py-6 text-center">
-            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/35">
-              <Volume2 className="h-6 w-6" />
-            </div>
-            <p className="text-sm font-extrabold text-cream">
-              The Rooftop Mic Is Open!
-            </p>
-            <p className="mt-1 max-w-sm font-bangla text-xs text-slateMuted">
-              প্রথম জন হয়ে <strong className="text-emerald-300">Join Voice</strong>-এ ট্যাপ করো, তারপর বন্ধুদের কলে ডাকো আর A–Z প্লেয়ার গেম খেলো!
-            </p>
-            {!currentPass && (
+    return (
+      <>
+        {/* ═══ UI SURFACE 1: PERSISTENT STICKY TOP CALL BAR (Messenger / Instagram style) ═══ */}
+        {inCall && !expanded && (
+          <div className="fixed inset-x-0 top-16 z-[46] px-2.5 pt-2 sm:top-[74px] sm:px-4">
+            <div className="mx-auto flex max-w-[980px] items-center justify-between gap-2 rounded-2xl border border-emerald-400/60 bg-gradient-to-r from-[#064E3B]/96 via-[#065F46]/96 to-[#047857]/96 px-3 py-2 text-white shadow-[0_12px_36px_rgba(16,185,129,0.35)]">
               <button
                 type="button"
-                onClick={onRequirePass}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-gold/50 bg-gold/15 px-3.5 py-1.5 text-[11px] font-bold text-gold-light hover:bg-gold/25"
+                onClick={() => setExpanded(true)}
+                className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                Claim Free Pass to Speak
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/15">
+                  <span className="flex h-3.5 items-end gap-[2px]">
+                    <span className="animate-eq-bar h-3 w-[2.5px] rounded-full bg-emerald-200" />
+                    <span className="animate-eq-bar h-3.5 w-[2.5px] rounded-full bg-white" style={{ animationDelay: '0.15s' }} />
+                    <span className="animate-eq-bar h-2.5 w-[2.5px] rounded-full bg-emerald-200" style={{ animationDelay: '0.3s' }} />
+                  </span>
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-extrabold leading-tight">
+                    Rooftop Call • <span className="tabular-nums font-mono">{fmtDuration(callSeconds)}</span> • {peers.length} live
+                  </div>
+                  <div className="truncate text-[10px] font-medium text-emerald-100/90">
+                    {activeSpeaker ? `🟢 ${activeSpeaker.name} is speaking…` : 'Tap to return to full call'}
+                  </div>
+                </div>
               </button>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-            {peers.map((peer) => {
-              const isMe = peer.peerId === myPeerId;
-              const isSpeaking = Boolean(speakingMap[peer.peerId]) && !peer.muted;
-              const isVip = peer.tier === 'aiub-vip';
-              const showReaction = peer.reaction && peer.reactionAtMs && nowMs - peer.reactionAtMs < 4500;
-              return (
-                <div
-                  key={peer.peerId}
-                  className={`relative flex flex-col items-center rounded-2xl border p-3 text-center transition-all ${
-                    isSpeaking
-                      ? 'border-emerald-400 bg-emerald-500/15 shadow-[0_0_26px_rgba(16,185,129,0.4)]'
-                      : isVip
-                        ? 'border-gold/45 bg-gold/[0.06]'
-                        : 'border-white/12 bg-black/30'
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  aria-label={muted ? 'Unmute mic' : 'Mute mic'}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full transition active:scale-90 ${
+                    muted ? 'bg-red-500 text-white' : 'bg-white/20 text-white hover:bg-white/30'
                   }`}
                 >
-                  {showReaction && (
-                    <span className="animate-sticker-bounce absolute -top-2 right-2 rounded-full border border-white/25 bg-[#0C1329] px-1.5 py-0.5 text-base shadow-lg">
-                      {peer.reaction}
-                    </span>
-                  )}
-                  {peer.handRaised && (
-                    <span
-                      title="Hand raised"
-                      className="absolute left-2 top-2 rounded-full bg-amber-500/90 px-1.5 py-0.5 text-[11px] shadow"
-                    >
-                      ✋
-                    </span>
-                  )}
-
-                  <div
-                    className={`relative flex h-12 w-12 items-center justify-center rounded-full text-lg font-black transition-transform ${
-                      isSpeaking ? 'scale-105 ring-4 ring-emerald-400/75' : 'ring-2 ring-white/15'
-                    } ${
-                      isVip
-                        ? 'bg-gradient-to-br from-gold-light via-gold to-amber-600 text-[#1A1002]'
-                        : 'bg-gradient-to-br from-cyan-400 via-blue-500 to-indigo-600 text-white'
-                    }`}
-                  >
-                    {peer.name.slice(0, 1).toUpperCase()}
-                    <span
-                      className={`absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full ring-2 ring-[#0C1329] ${
-                        peer.muted ? 'bg-red-600 text-white' : 'bg-emerald-500 text-[#041812]'
-                      }`}
-                    >
-                      {peer.muted ? <MicOff className="h-2.5 w-2.5" /> : <Mic className="h-2.5 w-2.5" />}
-                    </span>
-                  </div>
-
-                  <div className="mt-2 flex max-w-full items-center gap-1">
-                    {isVip && <Crown className="h-3 w-3 shrink-0 text-gold" />}
-                    <span className="truncate text-xs font-extrabold text-cream">
-                      {peer.name}
-                      {isMe ? ' (You)' : ''}
-                    </span>
-                  </div>
-                  <span className="truncate text-[10px] font-semibold text-slateMuted">
-                    {isSpeaking ? '🟢 Speaking...' : peer.role}
-                  </span>
-                </div>
-              );
-            })}
+                  {muted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpanded(true);
+                    setShowGameInCall(true);
+                  }}
+                  aria-label="Open in-call game"
+                  className="hidden h-8 items-center gap-1 rounded-full bg-amber-400 px-2.5 text-[11px] font-black text-[#1A1002] transition hover:brightness-110 active:scale-95 sm:inline-flex"
+                >
+                  <Trophy className="h-3 w-3" />
+                  Game
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExpanded(true)}
+                  aria-label="Expand call screen"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30 active:scale-90"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void leaveCall(false)}
+                  aria-label="End call"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-red-600 text-white shadow hover:bg-red-500 active:scale-90"
+                >
+                  <PhoneOff className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
         )}
-      </div>
 
-      {/* In-Call Dock Controls */}
-      {inCall && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-white/10 pt-3.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleMute}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-extrabold transition active:scale-95 ${
-                listenOnly
-                  ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
-                  : muted
-                    ? 'border-red-400/60 bg-red-600/25 text-red-200'
-                    : 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
-              }`}
-            >
-              {listenOnly ? (
-                <>
-                  <Headphones className="h-3.5 w-3.5" /> Listen Only
-                </>
-              ) : muted ? (
-                <>
-                  <MicOff className="h-3.5 w-3.5" /> Unmute
-                </>
-              ) : (
-                <>
-                  <Mic className="h-3.5 w-3.5" /> Mic ON
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleHand}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition active:scale-95 ${
-                handRaised
-                  ? 'border-amber-300 bg-amber-400/25 text-amber-200'
-                  : 'border-white/15 bg-black/30 text-cream hover:border-amber-300/50'
-              }`}
-            >
-              <Hand className="h-3.5 w-3.5" />
-              {handRaised ? 'Lower Hand' : 'Raise Hand'}
-            </button>
+        {/* Active Peer Incoming Banner when user is NOT in the call */}
+        {!inCall && peers.length > 0 && !bannerDismissed && (
+          <div className="fixed inset-x-0 top-16 z-[46] px-2.5 pt-2 sm:top-[74px] sm:px-4">
+            <div className="mx-auto flex max-w-[780px] items-center justify-between gap-2 rounded-2xl border border-emerald-400/55 bg-[#063A2E]/96 px-3 py-2 text-white shadow-[0_10px_30px_rgba(16,185,129,0.28)]">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-300" />
+                <p className="truncate text-xs font-bold">
+                  🎙️ <span className="text-emerald-200">{peers[0].name}</span>
+                  {peers.length > 1 ? ` + ${peers.length - 1} others` : ''} on live Voice Call
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void joinCall()}
+                  className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-3 py-1 text-[11px] font-black text-[#041812] shadow hover:brightness-110 active:scale-95"
+                >
+                  <PhoneCall className="h-3 w-3" />
+                  Join Call
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBannerDismissed(true)}
+                  aria-label="Dismiss call alert"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
+        )}
 
-          <div className="flex items-center gap-1.5">
-            {CALL_REACTIONS.map((emoji) => (
+        {/* ═══ UI SURFACE 2: FULL-SCREEN MESSENGER / INSTAGRAM LUXURY CALL STAGE ═══ */}
+        {(inCall || joining) && expanded && (
+          <div
+            data-no-firework="true"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Dhaka E-BBQ Group Voice Call"
+            className="fixed inset-0 z-[55] flex flex-col justify-between overflow-hidden text-white"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 24%, rgba(16,185,129,0.22) 0%, rgba(10,16,38,0.97) 48%, #040712 100%)',
+            }}
+          >
+            {/* Floating reaction bursts inside Call Screen */}
+            <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
+              {bursts.map((b) => (
+                <div
+                  key={b.id}
+                  className="animate-yum-float absolute bottom-28 flex flex-col items-center"
+                  style={{ left: `${b.leftPct}%` }}
+                >
+                  <span className="text-4xl drop-shadow-xl">{b.emoji}</span>
+                  {b.sender && (
+                    <span className="mt-0.5 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white/90">
+                      {b.sender.split(/\s+/)[0]}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Call Top Header */}
+            <div className="relative z-10 flex items-center justify-between gap-2 border-b border-white/10 bg-black/25 px-3.5 py-3 sm:px-6">
               <button
-                key={emoji}
                 type="button"
-                onClick={() => sendCallReaction(emoji)}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/30 text-base transition hover:border-gold/60 hover:bg-white/10 active:scale-90"
-                aria-label={`React ${emoji} in call`}
+                onClick={() => setExpanded(false)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/20 active:scale-95"
               >
-                {emoji}
+                <MessageCircle className="h-3.5 w-3.5 text-emerald-300" />
+                <span>Chat</span>
               </button>
-            ))}
+
+              <div className="flex min-w-0 flex-col items-center text-center">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+                  <h2 className="truncate text-sm font-extrabold tracking-tight sm:text-base">
+                    Dhaka E-BBQ Group Call
+                  </h2>
+                </div>
+                <div className="mt-0.5 flex items-center gap-2 text-[10px] font-semibold text-emerald-200/90">
+                  <span className="tabular-nums font-mono">
+                    {connStatus === 'connecting' ? 'Connecting…' : fmtDuration(callSeconds)}
+                  </span>
+                  <span>•</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Wifi className="h-2.5 w-2.5" />
+                    {connStatus === 'listen' ? 'Listen Only' : 'HD 48kHz Opus'}
+                  </span>
+                  <span>•</span>
+                  <span>{peers.length} in call</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowGameInCall((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-black transition active:scale-95 ${
+                  showGameInCall
+                    ? 'bg-gold text-[#1A1002] shadow-[0_0_18px_rgba(255,202,98,0.45)]'
+                    : 'border border-gold/50 bg-gold/15 text-gold-light hover:bg-gold/25'
+                }`}
+              >
+                <Trophy className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Adda Game</span>
+                <span className="sm:hidden">Game</span>
+              </button>
+            </div>
+
+            {/* Center Stage: Avatars + Optional In-Call Adda Game */}
+            <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-center lg:gap-6">
+              {/* Caller Avatars Grid */}
+              <div className="flex flex-1 flex-col items-center justify-center">
+                <div className={`grid w-full gap-4 sm:gap-5 ${gridCols}`}>
+                  {peers.map((peer) => {
+                    const isMe = peer.peerId === myPeerId;
+                    const amp = peer.muted ? 0 : volumeMap[peer.peerId] || 0;
+                    const isSpeaking = amp > 0.12;
+                    const isVip = peer.tier === 'aiub-vip';
+                    const ring1Scale = 1 + amp * 0.24;
+                    const ring2Scale = 1 + amp * 0.42;
+
+                    return (
+                      <div
+                        key={peer.peerId}
+                        className="relative flex flex-col items-center rounded-3xl border border-white/10 bg-white/[0.04] px-3 py-5 text-center"
+                      >
+                        {peer.handRaised && (
+                          <span className="absolute left-3 top-3 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-black text-[#1A1002] shadow">
+                            ✋ Raised
+                          </span>
+                        )}
+
+                        {/* Acoustic Ripple Rings + Avatar */}
+                        <div className="relative flex h-24 w-24 items-center justify-center sm:h-28 sm:w-28">
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 rounded-full border-2 border-emerald-400/50 transition-transform duration-100"
+                            style={{
+                              transform: `scale(${ring2Scale})`,
+                              opacity: isSpeaking ? Math.min(0.65, amp) : 0,
+                            }}
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 rounded-full border-2 border-emerald-300/80 transition-transform duration-100"
+                            style={{
+                              transform: `scale(${ring1Scale})`,
+                              opacity: isSpeaking ? Math.min(0.95, amp + 0.2) : 0,
+                            }}
+                          />
+
+                          <div
+                            className={`relative flex h-20 w-20 items-center justify-center rounded-full text-3xl font-black shadow-2xl transition-all sm:h-24 sm:w-24 ${
+                              isSpeaking
+                                ? 'ring-4 ring-emerald-400'
+                                : isVip
+                                  ? 'ring-2 ring-gold/75'
+                                  : 'ring-2 ring-white/20'
+                            } ${
+                              isVip
+                                ? 'bg-gradient-to-br from-gold-light via-gold to-amber-600 text-[#1A1002]'
+                                : 'bg-gradient-to-br from-cyan-400 via-blue-500 to-indigo-600 text-white'
+                            }`}
+                          >
+                            {peer.name.slice(0, 1).toUpperCase()}
+
+                            <span
+                              className={`absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-full ring-2 ring-[#070B19] ${
+                                peer.muted
+                                  ? 'bg-red-600 text-white'
+                                  : 'bg-emerald-500 text-[#041812]'
+                              }`}
+                            >
+                              {peer.muted ? (
+                                <MicOff className="h-3.5 w-3.5" />
+                              ) : (
+                                <Mic className="h-3.5 w-3.5" />
+                              )}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 flex max-w-full items-center gap-1">
+                          {isVip && <Crown className="h-3.5 w-3.5 shrink-0 text-gold" />}
+                          <span className="truncate text-sm font-extrabold text-white">
+                            {peer.name}
+                            {isMe ? ' (You)' : ''}
+                          </span>
+                        </div>
+
+                        {/* Live 5-Bar Mini Voice Wave under speaking avatars */}
+                        <div className="mt-1 flex h-4 items-center justify-center gap-[3px]">
+                          {isSpeaking ? (
+                            [0.45, 0.9, 1, 0.7, 0.5].map((mul, idx) => (
+                              <span
+                                key={idx}
+                                className="w-[3px] rounded-full bg-emerald-400 transition-all duration-100"
+                                style={{ height: `${Math.max(4, Math.round(amp * 14 * mul))}px` }}
+                              />
+                            ))
+                          ) : (
+                            <span className="text-[11px] font-medium text-slateMuted">
+                              {peer.muted ? 'Muted' : peer.role}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Alone-on-Call Invite Helper */}
+                {peers.length <= 1 && (
+                  <div className="mt-5 flex flex-col items-center gap-2 text-center">
+                    <p className="font-bangla text-xs text-amber-100/90">
+                      এখন তুমিই প্রথম কলে! বন্ধুদের চ্যাটে ডাকো আর একসাথে আড্ডা ও A–Z গেম খেলো!
+                    </p>
+                    {onSendChatNotice && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSendChatNotice(
+                            `📞 Ami Dhaka E-BBQ Live Voice Call-e achi! Shobai join dao + A–Z player game kheli! 🎙️🔥`
+                          );
+                          audioEngine.playChatPop();
+                          onToast('Call invite sent to Live Chat! 📞');
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/60 bg-emerald-500/20 px-4 py-2 text-xs font-extrabold text-emerald-200 transition hover:bg-emerald-500/30 active:scale-95"
+                      >
+                        <PhoneCall className="h-3.5 w-3.5" />
+                        Invite friends in Chat
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/30 px-3 py-1 text-[10px] font-semibold text-slateMuted">
+                  <ShieldCheck className="h-3 w-3 text-emerald-400" />
+                  Encrypted peer-to-peer HD voice • {noiseFilter ? 'Noise Filter ON' : 'Natural Audio'}
+                </div>
+              </div>
+
+              {/* Built-In In-Call Synced Adda Game Panel */}
+              {showGameInCall && (
+                <div className="guest-scroll mt-4 w-full shrink-0 lg:mt-0 lg:max-h-[calc(100vh-190px)] lg:w-[420px] lg:overflow-y-auto">
+                  <LiveAddaGame
+                    currentPass={currentPass}
+                    guests={guests}
+                    callPeers={peers}
+                    compact
+                    isActive={expanded && showGameInCall}
+                    onRequirePass={onRequirePass}
+                    onPostQuestionToChat={onSendChatNotice}
+                    onToast={onToast}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Authentic Messenger / Instagram Bottom Control Dock */}
+            <div className="relative z-20 border-t border-white/10 bg-black/45 px-3 pb-5 pt-3.5 sm:px-6">
+              {showReactBar && (
+                <div className="mx-auto mb-3 flex w-fit items-center gap-2 rounded-full border border-white/15 bg-[#10172D] px-3 py-1.5 shadow-2xl">
+                  {CALL_REACTIONS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => sendCallReaction(emoji)}
+                      className="flex h-10 w-10 items-center justify-center rounded-full text-2xl transition hover:scale-125 hover:bg-white/10 active:scale-95"
+                      aria-label={`React ${emoji}`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="mx-auto flex max-w-[680px] flex-wrap items-center justify-center gap-3 sm:gap-5">
+                {/* 1. Mute / Unmute */}
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  className="flex flex-col items-center gap-1"
+                >
+                  <span
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-13 sm:w-13 ${
+                      listenOnly
+                        ? 'bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-400/50'
+                        : muted
+                          ? 'bg-white text-[#0D1326]'
+                          : 'bg-white/15 text-white hover:bg-white/25'
+                    }`}
+                  >
+                    {listenOnly ? (
+                      <Headphones className="h-5 w-5" />
+                    ) : muted ? (
+                      <MicOff className="h-5 w-5" />
+                    ) : (
+                      <Mic className="h-5 w-5" />
+                    )}
+                  </span>
+                  <span className="text-[10px] font-bold text-white/80">
+                    {listenOnly ? 'Listen' : muted ? 'Unmute' : 'Mute'}
+                  </span>
+                </button>
+
+                {/* 2. Speaker / Deafen */}
+                <button
+                  type="button"
+                  onClick={toggleSpeaker}
+                  className="flex flex-col items-center gap-1"
+                >
+                  <span
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-13 sm:w-13 ${
+                      speakerMuted
+                        ? 'bg-red-500/30 text-red-200 ring-1 ring-red-400/60'
+                        : 'bg-white/15 text-white hover:bg-white/25'
+                    }`}
+                  >
+                    {speakerMuted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+                  </span>
+                  <span className="text-[10px] font-bold text-white/80">
+                    {speakerMuted ? 'Muted' : speakerBoost < 1 ? '65%' : 'Speaker'}
+                  </span>
+                </button>
+
+                {/* 3. Crisp Voice Noise Filter */}
+                <button
+                  type="button"
+                  onClick={() => void toggleNoiseFilter()}
+                  className="flex flex-col items-center gap-1"
+                >
+                  <span
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-13 sm:w-13 ${
+                      noiseFilter
+                        ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/50'
+                        : 'bg-white/15 text-white/75 hover:bg-white/25'
+                    }`}
+                  >
+                    <Sparkles className="h-5 w-5" />
+                  </span>
+                  <span className="text-[10px] font-bold text-white/80">Crisp</span>
+                </button>
+
+                {/* 4. Raise Hand */}
+                <button
+                  type="button"
+                  onClick={toggleHand}
+                  className="flex flex-col items-center gap-1"
+                >
+                  <span
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-13 sm:w-13 ${
+                      handRaised
+                        ? 'bg-amber-400 text-[#1A1002]'
+                        : 'bg-white/15 text-white hover:bg-white/25'
+                    }`}
+                  >
+                    <Hand className="h-5 w-5" />
+                  </span>
+                  <span className="text-[10px] font-bold text-white/80">Hand</span>
+                </button>
+
+                {/* 5. React */}
+                <button
+                  type="button"
+                  onClick={() => setShowReactBar((v) => !v)}
+                  className="flex flex-col items-center gap-1"
+                >
+                  <span
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-13 sm:w-13 ${
+                      showReactBar
+                        ? 'bg-pink-500 text-white'
+                        : 'bg-white/15 text-white hover:bg-white/25'
+                    }`}
+                  >
+                    <Smile className="h-5 w-5" />
+                  </span>
+                  <span className="text-[10px] font-bold text-white/80">React</span>
+                </button>
+
+                {/* 6. Adda Game */}
+                <button
+                  type="button"
+                  onClick={() => setShowGameInCall((v) => !v)}
+                  className="flex flex-col items-center gap-1"
+                >
+                  <span
+                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-13 sm:w-13 ${
+                      showGameInCall
+                        ? 'bg-gold text-[#1A1002]'
+                        : 'bg-white/15 text-white hover:bg-white/25'
+                    }`}
+                  >
+                    <Trophy className="h-5 w-5" />
+                  </span>
+                  <span className="text-[10px] font-bold text-white/80">Game</span>
+                </button>
+
+                {/* 7. Red End Call Button */}
+                <button
+                  type="button"
+                  onClick={() => void leaveCall(false)}
+                  className="flex flex-col items-center gap-1"
+                >
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-red-600 text-white shadow-[0_0_24px_rgba(220,38,38,0.55)] transition hover:bg-red-500 active:scale-90 sm:h-13 sm:w-13">
+                    <PhoneOff className="h-5 w-5" />
+                  </span>
+                  <span className="text-[10px] font-bold text-red-300">End</span>
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
-    </div>
-  );
-}
+        )}
+      </>
+    );
+  }
+);

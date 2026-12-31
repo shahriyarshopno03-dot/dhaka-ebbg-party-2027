@@ -834,6 +834,88 @@ class RooftopAudioEngine {
       // ignore
     }
   }
+
+  public playCallJoinChime() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    try {
+      const now = ctx.currentTime;
+      const notes = [
+        { freq: 523.25, t: 0, dur: 0.24, vol: 0.14 },
+        { freq: 783.99, t: 0.1, dur: 0.34, vol: 0.16 },
+      ];
+      notes.forEach(({ freq, t, dur, vol }) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + t);
+        g.gain.setValueAtTime(0.001, now + t);
+        g.gain.linearRampToValueAtTime(vol, now + t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + t + dur);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now + t);
+        osc.stop(now + t + dur + 0.02);
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  public playCallLeaveChime() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    try {
+      const now = ctx.currentTime;
+      const notes = [
+        { freq: 659.25, t: 0, dur: 0.2, vol: 0.12 },
+        { freq: 440, t: 0.11, dur: 0.32, vol: 0.12 },
+      ];
+      notes.forEach(({ freq, t, dur, vol }) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + t);
+        g.gain.setValueAtTime(0.001, now + t);
+        g.gain.linearRampToValueAtTime(vol, now + t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + t + dur);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now + t);
+        osc.stop(now + t + dur + 0.02);
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  public playCallRingTone() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    try {
+      const now = ctx.currentTime;
+      [0, 0.26].forEach((offset) => {
+        [480, 620].forEach((freq) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + offset);
+          g.gain.setValueAtTime(0.001, now + offset);
+          g.gain.linearRampToValueAtTime(0.065, now + offset + 0.018);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.19);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.21);
+        });
+      });
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export const audioEngine = new RooftopAudioEngine();

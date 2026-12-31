@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Award, CheckCircle2, Dices, Eye, Flame, Send, Sparkles, Trophy, Users } from 'lucide-react';
+import { Award, CheckCircle2, Dices, Eye, Flame, MessageCircle, Send, Sparkles, Trophy, Users } from 'lucide-react';
 import {
   ALPHABET,
   CALL_TRUTH_ROAST_PROMPTS,
@@ -9,14 +9,17 @@ import {
   getPlayersForLetter,
   type PlayerCategory,
 } from '@/lib/player-game-db';
-import type { GuestEntry, LiveGameState } from '@/lib/types';
+import type { CallPeer, GuestEntry, LiveGameState } from '@/lib/types';
 import { audioEngine } from '@/lib/audio-engine';
 
 interface LiveAddaGameProps {
   currentPass: GuestEntry | null;
   guests: GuestEntry[];
+  callPeers?: CallPeer[];
+  compact?: boolean;
   isActive?: boolean;
   onRequirePass: () => void;
+  onPostQuestionToChat?: (summary: string) => void;
   onToast: (msg: string) => void;
 }
 
@@ -39,8 +42,11 @@ const DEFAULT_STATE: LiveGameState = {
 export function LiveAddaGame({
   currentPass,
   guests,
+  callPeers = [],
+  compact = false,
   isActive = true,
   onRequirePass,
+  onPostQuestionToChat,
   onToast,
 }: LiveAddaGameProps) {
   const [game, setGame] = useState<LiveGameState>(DEFAULT_STATE);
@@ -230,12 +236,43 @@ export function LiveAddaGame({
     .sort((a, b) => b[1] - a[1])
     .slice(0, 6);
 
-  const uniqueTargets = Array.from(
-    new Set(['Everyone on Call', ...guests.slice(0, 14).map((g) => g.name)])
-  );
+  const callerNames = Array.from(new Set(callPeers.map((p) => p.name).filter(Boolean)));
+  const callerSet = new Set(callerNames);
+  const targetOptions: { value: string; label: string }[] = [
+    ...callerNames.map((n) => ({ value: n, label: `🎙️ ${n} (On Call)` })),
+    { value: 'Everyone on Call', label: 'Everyone on Call' },
+    ...Array.from(new Set(guests.slice(0, 14).map((g) => g.name)))
+      .filter((n) => n && !callerSet.has(n) && n !== 'Everyone on Call')
+      .map((n) => ({ value: n, label: n })),
+  ];
+
+  const handleShareToChat = () => {
+    if (!onPostQuestionToChat) return;
+    if (game.mode === 'prompt') {
+      onPostQuestionToChat(`🔥 Call Truth/Roast for ${game.targetName}: "${game.promptText}"`);
+    } else {
+      const sport =
+        game.category === 'cricket'
+          ? 'Cricket'
+          : game.category === 'football'
+            ? 'Football'
+            : 'Cricket/Football';
+      onPostQuestionToChat(
+        `🎮 A–Z Game (${game.askedBy} → ${game.targetName}): Name a ${sport} player starting with "${game.letter}"! Join the Call or guess here!`
+      );
+    }
+    audioEngine.playChatPop();
+    onToast('Posted game question to Live Chat! 💬');
+  };
 
   return (
-    <div className="studio-card overflow-hidden p-4 sm:p-5">
+    <div
+      className={
+        compact
+          ? 'rounded-2xl border border-gold/25 bg-[#0A1022]/90 p-3.5 text-left'
+          : 'studio-card overflow-hidden p-4 sm:p-5'
+      }
+    >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 pb-3">
         <div>
@@ -243,13 +280,15 @@ export function LiveAddaGame({
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-[#1A1002] shadow-md">
               <Trophy className="h-4 w-4" />
             </span>
-            <h3 className="font-display text-xl font-black uppercase tracking-wide text-cream sm:text-2xl">
-              Live Call Game: A–Z Players
+            <h3 className={`font-display font-black uppercase tracking-wide text-cream ${compact ? 'text-lg' : 'text-xl sm:text-2xl'}`}>
+              {compact ? 'In-Call A–Z & Dare Game' : 'Live Call Game: A–Z Players'}
             </h3>
           </div>
-          <p className="mt-0.5 font-bangla text-xs text-slateMuted">
-            লাইভ কলে সবাই একই প্রশ্ন দেখবে! &ldquo;D দিয়ে কোন প্লেয়ার?&rdquo; — উত্তর গেস করো ও পয়েন্ট জেতো!
-          </p>
+          {!compact && (
+            <p className="mt-0.5 font-bangla text-xs text-slateMuted">
+              লাইভ কলে সবাই একই প্রশ্ন দেখবে! &ldquo;D দিয়ে কোন প্লেয়ার?&rdquo; — উত্তর গেস করো ও পয়েন্ট জেতো!
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -274,7 +313,7 @@ export function LiveAddaGame({
       </div>
 
       {/* Synced Live Question Stage */}
-      <div className="mt-4 rounded-2xl border border-gold/35 bg-gradient-to-br from-[#1B1206]/90 via-[#11182F]/90 to-[#0C1329]/95 p-4">
+      <div className={`mt-3 rounded-2xl border border-gold/35 bg-gradient-to-br from-[#1B1206]/90 via-[#11182F]/90 to-[#0C1329]/95 ${compact ? 'p-3' : 'p-4'}`}>
         {game.mode === 'prompt' ? (
           <div className="text-center">
             <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-rose-200 ring-1 ring-rose-400/40">
@@ -286,11 +325,21 @@ export function LiveAddaGame({
             <p className="mt-2 font-bangla text-base font-bold text-cream sm:text-lg">
               {game.promptText}
             </p>
+            {onPostQuestionToChat && (
+              <button
+                type="button"
+                onClick={handleShareToChat}
+                className="mt-2.5 inline-flex items-center gap-1 rounded-full border border-cyan-400/45 bg-cyan-500/15 px-3 py-1 text-[11px] font-bold text-cyan-200 transition hover:bg-cyan-500/25"
+              >
+                <MessageCircle className="h-3 w-3" />
+                Share to Chat
+              </button>
+            )}
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3.5">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-gold bg-gradient-to-br from-gold-light via-gold to-amber-600 font-display text-4xl font-black text-[#1A1002] shadow-[0_0_28px_rgba(255,202,98,0.45)]">
+              <div className={`flex shrink-0 items-center justify-center rounded-2xl border-2 border-gold bg-gradient-to-br from-gold-light via-gold to-amber-600 font-display font-black text-[#1A1002] shadow-[0_0_28px_rgba(255,202,98,0.45)] ${compact ? 'h-12 w-12 text-3xl' : 'h-16 w-16 text-4xl'}`}>
                 {game.letter}
               </div>
               <div>
@@ -308,14 +357,26 @@ export function LiveAddaGame({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleReveal}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-cream transition hover:border-gold hover:bg-gold/20"
-            >
-              <Eye className="h-3.5 w-3.5 text-gold" />
-              {game.revealed ? 'Answers Shown' : 'Reveal Legends'}
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {onPostQuestionToChat && (
+                <button
+                  type="button"
+                  onClick={handleShareToChat}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-cyan-400/45 bg-cyan-500/15 px-3 py-1.5 text-[11px] font-bold text-cyan-200 transition hover:bg-cyan-500/25"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  Share to Chat
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleReveal}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-cream transition hover:border-gold hover:bg-gold/20"
+              >
+                <Eye className="h-3.5 w-3.5 text-gold" />
+                {game.revealed ? 'Answers Shown' : 'Reveal Legends'}
+              </button>
+            </div>
           </div>
         )}
 
@@ -376,7 +437,7 @@ export function LiveAddaGame({
 
       {/* Recent Guesses Feed */}
       {game.guesses.length > 0 && (
-        <div className="guest-scroll mt-2.5 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+        <div className="guest-scroll mt-2.5 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
           {game.guesses.slice(-8).map((g) => (
             <div
               key={g.id}
@@ -406,7 +467,7 @@ export function LiveAddaGame({
       )}
 
       {/* Ask / Pick Letter Controls */}
-      <div className="mt-4 border-t border-white/10 pt-3">
+      <div className="mt-3.5 border-t border-white/10 pt-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1">
             {(['both', 'football', 'cricket'] as PlayerCategory[]).map((cat) => (
@@ -432,9 +493,9 @@ export function LiveAddaGame({
               onChange={(e) => setTargetName(e.target.value)}
               className="rounded-lg border border-white/15 bg-[#0C1329] px-2 py-1 text-[11px] font-semibold text-cream focus:border-gold focus:outline-none"
             >
-              {uniqueTargets.map((n) => (
-                <option key={n} value={n}>
-                  Ask: {n}
+              {targetOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  Ask: {opt.label}
                 </option>
               ))}
             </select>
@@ -442,7 +503,7 @@ export function LiveAddaGame({
         </div>
 
         {/* Compact A-Z Picker Grid */}
-        <div className="grid grid-cols-7 gap-1 sm:grid-cols-9 md:grid-cols-[repeat(13,minmax(0,1fr))]">
+        <div className={`grid gap-1 ${compact ? 'grid-cols-7 sm:grid-cols-9' : 'grid-cols-7 sm:grid-cols-9 md:grid-cols-[repeat(13,minmax(0,1fr))]'}`}>
           {ALPHABET.map((L) => {
             const active = game.mode !== 'prompt' && (game.letter === L || selectedLetter === L);
             return (
