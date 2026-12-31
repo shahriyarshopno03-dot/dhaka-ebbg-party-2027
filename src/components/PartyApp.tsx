@@ -194,9 +194,15 @@ export function PartyApp() {
   const [discoMode, setDiscoMode] = useState(false);
   const [sparklerMode, setSparklerMode] = useState(false);
   const [activeRoom, setActiveRoom] = useState<PartyRoomId>('rooftop');
+  const activeRoomRef = useRef<PartyRoomId>('rooftop');
   const [callPeerCount, setCallPeerCount] = useState(0);
 
+  useEffect(() => {
+    activeRoomRef.current = activeRoom;
+  }, [activeRoom]);
+
   const selectRoom = useCallback((room: PartyRoomId, scrollId?: string) => {
+    activeRoomRef.current = room;
     setActiveRoom(room);
     if (scrollId === 'top') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -541,25 +547,31 @@ export function PartyApp() {
     void syncLiveData(false);
     void syncChat();
 
-    // 8-second live cloud sync while tab is visible so EVERY friend sees new names automatically!
+    // 20-second live cloud sync while tab is visible (ultra-lightweight & zero lag)
     const liveTimer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void syncLiveData(false);
       }
-    }, 8000);
+    }, 20000);
 
-    // 3-second live chat sync so rooftop conversation feels instant!
+    // 4-second live chat sync ONLY when user is actively inside Call & Chat room!
     const chatTimer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && activeRoomRef.current === 'call-chat') {
         void syncChat();
       }
-    }, 3000);
+    }, 4000);
 
     return () => {
       window.clearInterval(liveTimer);
       window.clearInterval(chatTimer);
     };
   }, [syncLiveData, syncChat]);
+
+  useEffect(() => {
+    if (activeRoom === 'call-chat') {
+      void syncChat();
+    }
+  }, [activeRoom, syncChat]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
