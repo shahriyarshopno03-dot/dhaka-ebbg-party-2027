@@ -4,9 +4,9 @@ import type { RooftopThemeId } from '@/lib/types';
 
 interface RooftopAtmosphereProps {
   theme: RooftopThemeId;
+  discoMode?: boolean;
 }
 
-// Deterministic starfield so SSR & client match with zero hydration warnings
 const STARS = Array.from({ length: 44 }, (_, i) => {
   const x = (i * 29.7 + 7) % 98;
   const y = (i * 19.3 + 4) % 62;
@@ -16,7 +16,6 @@ const STARS = Array.from({ length: 44 }, (_, i) => {
   return { id: i, x, y, size, duration, delay };
 });
 
-// Gently rising glowing sky lanterns (ফানুশ)
 const LANTERNS = [
   { id: 0, left: 6, size: 18, duration: 24, delay: -2 },
   { id: 1, left: 17, size: 14, duration: 29, delay: -11 },
@@ -29,14 +28,13 @@ const LANTERNS = [
   { id: 8, left: 94, size: 12, duration: 33, delay: -4 },
 ];
 
-export function RooftopAtmosphere({ theme }: RooftopAtmosphereProps) {
+export function RooftopAtmosphere({ theme, discoMode = false }: RooftopAtmosphereProps) {
   return (
     <div
       aria-hidden="true"
       data-atmosphere-theme={theme}
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
-      {/* Rich multi-stop nocturnal sky gradient */}
       <div
         className="absolute inset-0 transition-all duration-700"
         style={{
@@ -45,7 +43,6 @@ export function RooftopAtmosphere({ theme }: RooftopAtmosphereProps) {
         }}
       />
 
-      {/* Luminous festival aurora / rooftop glow orbs */}
       <div
         className="absolute -left-24 -top-20 h-[560px] w-[560px] rounded-full blur-[130px] transition-all duration-700"
         style={{ background: 'var(--glow-secondary)' }}
@@ -59,7 +56,33 @@ export function RooftopAtmosphere({ theme }: RooftopAtmosphereProps) {
         style={{ background: 'var(--glow-horizon)' }}
       />
 
-      {/* Subtle warm grid sheen for crisp depth */}
+      {/* Disco Party Spotlight Beams (when Disco Mode is toggled ON) */}
+      {discoMode && (
+        <div className="absolute inset-0 overflow-hidden">
+          <div
+            className="animate-disco-sweep-left absolute -left-24 bottom-0 h-[120vh] w-[38vw] origin-bottom opacity-35 blur-2xl"
+            style={{
+              background:
+                'linear-gradient(to top, rgba(255,105,45,0.65), rgba(255,202,98,0.22), transparent 72%)',
+            }}
+          />
+          <div
+            className="animate-disco-sweep-right absolute -right-24 bottom-0 h-[120vh] w-[38vw] origin-bottom opacity-35 blur-2xl"
+            style={{
+              background:
+                'linear-gradient(to top, rgba(34,211,238,0.6), rgba(236,72,153,0.25), transparent 72%)',
+            }}
+          />
+          <div
+            className="animate-pulse absolute inset-0 opacity-20"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 25%, rgba(255,202,98,0.45), transparent 55%)',
+            }}
+          />
+        </div>
+      )}
+
       <div
         className="absolute inset-0 opacity-[0.06]"
         style={{
@@ -69,7 +92,6 @@ export function RooftopAtmosphere({ theme }: RooftopAtmosphereProps) {
         }}
       />
 
-      {/* Twinkling starfield */}
       {STARS.map((s) => (
         <span
           key={s.id}
@@ -86,7 +108,6 @@ export function RooftopAtmosphere({ theme }: RooftopAtmosphereProps) {
         />
       ))}
 
-      {/* Glowing Crescent Moon */}
       <div className="absolute right-[7%] top-[9%] hidden sm:block">
         <div
           className="relative h-14 w-14 rounded-full"
@@ -102,7 +123,6 @@ export function RooftopAtmosphere({ theme }: RooftopAtmosphereProps) {
         </div>
       </div>
 
-      {/* Drifting Dhaka 31st Night Sky Lanterns (ফানুশ) */}
       {LANTERNS.map((l) => (
         <div
           key={l.id}
@@ -123,18 +143,16 @@ export function RooftopAtmosphere({ theme }: RooftopAtmosphereProps) {
               boxShadow: `0 0 ${l.size}px rgba(255, 166, 62, 0.65), 0 0 ${l.size * 2}px rgba(255, 118, 45, 0.35)`,
             }}
           >
-            <div className="mx-auto h-1.5 w-2 rounded-full bg-white/80 blur-[1px] translate-y-2" />
+            <div className="mx-auto h-1.5 w-2 translate-y-2 rounded-full bg-white/80 blur-[1px]" />
           </div>
         </div>
       ))}
 
-      {/* Iconic Dhaka Night Skyline & Hatirjheel Arch Horizon Silhouette */}
       <svg
         viewBox="0 0 1440 210"
         preserveAspectRatio="none"
         className="absolute inset-x-0 bottom-0 h-[135px] w-full sm:h-[180px]"
       >
-        {/* Hatirjheel illuminated arch bridge glow */}
         <path
           d="M900 185 Q1060 32 1220 185"
           fill="none"
@@ -155,7 +173,6 @@ export function RooftopAtmosphere({ theme }: RooftopAtmosphereProps) {
           strokeWidth="2.5"
           strokeOpacity="0.55"
         />
-        {/* Vertical bridge cables */}
         {[960, 995, 1030, 1060, 1090, 1125, 1160].map((cx) => {
           const dist = Math.abs(cx - 1060) / 160;
           const topY = 108 + dist * dist * 68;
@@ -173,14 +190,12 @@ export function RooftopAtmosphere({ theme }: RooftopAtmosphereProps) {
           );
         })}
 
-        {/* Dhaka buildings silhouette */}
         <path
           fill="var(--skyline-fill)"
           fillOpacity="0.92"
           d="M0 210 L0 148 L48 148 L48 122 L86 122 L86 154 L118 154 L118 96 L168 96 L168 138 L210 138 L210 74 L264 74 L264 128 L310 128 L310 108 L362 108 L362 146 L406 146 L406 88 L466 88 L466 134 L520 134 L520 116 L572 116 L572 148 L628 148 L628 92 L674 92 L674 132 L728 132 L728 152 L790 152 L790 126 L844 126 L844 185 L1278 185 L1278 118 L1328 118 L1328 84 L1384 84 L1384 140 L1440 140 L1440 210 Z"
         />
 
-        {/* Warm lit Dhaka apartment windows */}
         {[
           [130, 112], [148, 112], [130, 130], [224, 92], [244, 92], [224, 114], [244, 114],
           [224, 134], [326, 126], [344, 126], [420, 106], [442, 106], [420, 126], [442, 126],

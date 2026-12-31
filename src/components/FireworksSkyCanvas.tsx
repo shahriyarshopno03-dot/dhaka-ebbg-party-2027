@@ -42,15 +42,21 @@ const PALETTES = [
 
 interface FireworksSkyCanvasProps {
   onShowChange?: (active: boolean) => void;
+  sparklerMode?: boolean;
 }
 
 export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCanvasProps>(
-  function FireworksSkyCanvas({ onShowChange }, ref) {
+  function FireworksSkyCanvas({ onShowChange, sparklerMode = false }, ref) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const particlesRef = useRef<Particle[]>([]);
     const embersRef = useRef<Ember[]>([]);
     const showTimerRef = useRef<number | null>(null);
     const showStopRef = useRef<number | null>(null);
+    const sparklerRef = useRef(sparklerMode);
+
+    useEffect(() => {
+      sparklerRef.current = sparklerMode;
+    }, [sparklerMode]);
 
     const explode = (x: number, y: number, palette: string[], count = 60) => {
       for (let i = 0; i < count; i++) {
@@ -231,6 +237,27 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
       };
       window.addEventListener('pointerdown', onPointerDown);
 
+      const onPointerMove = (e: PointerEvent) => {
+        if (!sparklerRef.current) return;
+        const colors = ['#FFF9E8', '#FFCA62', '#FF9442', '#FFE8A3'];
+        for (let i = 0; i < 4; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 0.6 + Math.random() * 2.4;
+          particlesRef.current.push({
+            x: e.clientX + (Math.random() - 0.5) * 4,
+            y: e.clientY + (Math.random() - 0.5) * 4,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 0.4,
+            alpha: 1,
+            decay: 0.032 + Math.random() * 0.025,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            size: 1.5 + Math.random() * 2.4,
+            gravity: 0.045,
+          });
+        }
+      };
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
+
       let rafId = 0;
       const tick = () => {
         const w = window.innerWidth;
@@ -275,6 +302,7 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
         window.cancelAnimationFrame(rafId);
         window.removeEventListener('resize', resize);
         window.removeEventListener('pointerdown', onPointerDown);
+        window.removeEventListener('pointermove', onPointerMove);
         stopShow();
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps

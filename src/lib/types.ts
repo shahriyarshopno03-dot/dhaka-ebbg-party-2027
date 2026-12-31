@@ -190,6 +190,37 @@ export interface TimeCapsuleData {
   sealedAt: string;
 }
 
+export type WishColor = 'gold' | 'ember' | 'cyan' | 'rose';
+
+export interface RooftopWish {
+  id: string;
+  name: string;
+  message: string;
+  color: WishColor;
+  tag: string;
+  likes: number;
+  createdAt: string;
+}
+
+export interface SongDedication {
+  id: string;
+  from: string;
+  to: string;
+  songTitle: string;
+  note: string;
+  createdAt: string;
+}
+
+export type SelfieFrameStyle = 'dhaka-ember' | 'aiub-gold' | 'hatirjheel-neon';
+
+export interface SelfieFrameConfig {
+  style: SelfieFrameStyle;
+  caption: string;
+  name: string;
+  sticker: string;
+  photoDataUrl?: string;
+}
+
 export interface FortuneResult {
   id: string;
   title: string;
@@ -212,6 +243,7 @@ export interface GuestEntry {
   cheers: number;
   joinedAt: string;
   isAiubStudent?: boolean;
+  isLive?: boolean;
 }
 
 export interface GuestsResponse {
@@ -221,7 +253,7 @@ export interface GuestsResponse {
   nextVipCode: string;
   nextStandardCode: string;
   myPass?: GuestEntry | null;
-  storageMode: 'kv' | 'local';
+  storageMode: 'cloud' | 'kv' | 'local';
   serverNowUtc: string;
 }
 

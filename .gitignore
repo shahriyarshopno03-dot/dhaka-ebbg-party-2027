@@ -24,3 +24,6 @@ upload/
 .gcloudignore
 shahriyarshopno03-dot/
 next-env.d.ts
+.firebaserc
+cloud-run-api/node_modules/
+

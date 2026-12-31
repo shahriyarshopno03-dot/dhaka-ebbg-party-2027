@@ -7,6 +7,7 @@ import { ROOFTOP_THEMES, type RooftopThemeId } from '@/lib/types';
 interface NavbarProps {
   audioPlaying: boolean;
   needsAudioUnlock: boolean;
+  nowPlayingTitle: string;
   theme: RooftopThemeId;
   onToggleAudio: () => void;
   onCycleTheme: () => void;
@@ -15,10 +16,11 @@ interface NavbarProps {
 
 const NAV_ITEMS = [
   { id: 'top', label: 'Rooftop' },
-  { id: 'grill', label: 'Live Kitchen' },
+  { id: 'music', label: 'Music' },
+  { id: 'grill', label: 'Kitchen' },
   { id: 'community', label: 'Live Hub' },
   { id: 'vip-passes', label: 'VIP Passes', isVip: true },
-  { id: 'drops', label: 'Drops' },
+  { id: 'studio', label: 'Photo Booth' },
   { id: 'guests', label: 'Guests' },
   { id: 'extras', label: 'Arcade' },
 ];
@@ -26,6 +28,7 @@ const NAV_ITEMS = [
 export function Navbar({
   audioPlaying,
   needsAudioUnlock,
+  nowPlayingTitle,
   theme,
   onToggleAudio,
   onCycleTheme,
@@ -73,7 +76,6 @@ export function Navbar({
       style={{ background: 'var(--nav-bg)' }}
     >
       <div className="mx-auto flex h-16 max-w-[1260px] items-center justify-between gap-2 px-3.5 sm:h-[74px] sm:px-6">
-        {/* Brand */}
         <a
           href="#top"
           className="flex shrink-0 items-center gap-2 focus:outline-none"
@@ -82,20 +84,19 @@ export function Navbar({
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ember/20 text-ember ring-1 ring-ember/50 sm:h-9 sm:w-9">
             <Flame className="h-4 w-4 sm:h-5 sm:w-5" />
           </span>
-          <span className="font-display text-xl font-black uppercase italic tracking-tight text-cream sm:text-[1.65rem]">
+          <span className="font-display text-xl font-black uppercase italic tracking-tight text-cream sm:text-[1.6rem]">
             DHAKA <span className="text-ember">E-BBQ</span>
           </span>
         </a>
 
-        {/* Desktop Scrollspy Nav */}
-        <nav className="hidden items-center gap-5 lg:flex" aria-label="Primary navigation">
+        <nav className="hidden items-center gap-4 xl:flex" aria-label="Primary navigation">
           {NAV_ITEMS.map((item) => {
             const isActive = activeId === item.id;
             return (
               <a
                 key={item.id}
                 href={`#${item.id}`}
-                className={`relative inline-flex items-center gap-1.5 py-2 text-[13.5px] font-semibold transition ${
+                className={`relative inline-flex items-center gap-1 whitespace-nowrap py-2 text-[13px] font-semibold transition ${
                   item.isVip
                     ? 'text-gold hover:text-gold-light'
                     : isActive
@@ -113,9 +114,7 @@ export function Navbar({
           })}
         </nav>
 
-        {/* Right Controls */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {/* Compact Theme Cycle Button */}
           <button
             type="button"
             onClick={onCycleTheme}
@@ -127,16 +126,16 @@ export function Navbar({
               className="h-3.5 w-3.5 rounded-full ring-1 ring-white/40"
               style={{ background: activeThemeMeta.swatch }}
             />
-            <Palette className="hidden h-3.5 w-3.5 text-gold-light xl:inline" />
+            <Palette className="hidden h-3.5 w-3.5 text-gold-light sm:inline" />
           </button>
 
-          {/* Auto-Music / DJ Toggle */}
           <button
             type="button"
+            data-audio-mute="true"
             onClick={onToggleAudio}
             aria-pressed={audioPlaying}
-            aria-label={audioPlaying ? 'Mute rooftop DJ audio' : 'Play rooftop DJ audio'}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold transition sm:h-10 sm:px-3.5 ${
+            aria-label={audioPlaying ? 'Pause music' : 'Play music'}
+            className={`inline-flex h-9 max-w-[140px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold transition sm:h-10 sm:max-w-[175px] sm:px-3.5 ${
               audioPlaying
                 ? 'border-gold/75 bg-gold/20 text-gold-light shadow-[0_0_16px_rgba(255,202,98,0.22)]'
                 : needsAudioUnlock
@@ -145,7 +144,7 @@ export function Navbar({
             }`}
           >
             {audioPlaying ? (
-              <span className="flex h-3.5 items-end gap-[2px]" aria-hidden="true">
+              <span className="flex h-3.5 shrink-0 items-end gap-[2px]" aria-hidden="true">
                 <span className="animate-eq-bar h-3.5 w-[2.5px] origin-bottom rounded-full bg-gold" />
                 <span
                   className="animate-eq-bar h-3.5 w-[2.5px] origin-bottom rounded-full bg-ember"
@@ -157,12 +156,12 @@ export function Navbar({
                 />
               </span>
             ) : needsAudioUnlock ? (
-              <Music2 className="h-4 w-4 text-gold-light" />
+              <Music2 className="h-4 w-4 shrink-0 text-gold-light" />
             ) : (
-              <VolumeX className="h-4 w-4 text-cream/75" />
+              <VolumeX className="h-4 w-4 shrink-0 text-cream/75" />
             )}
-            <span className="hidden sm:inline">
-              {audioPlaying ? 'DJ On' : needsAudioUnlock ? 'Play Music' : 'Muted'}
+            <span className="hidden truncate sm:inline">
+              {audioPlaying ? nowPlayingTitle : needsAudioUnlock ? 'Hookah Bar' : 'Paused'}
             </span>
           </button>
 
@@ -190,20 +189,19 @@ export function Navbar({
             onClick={() => setMenuOpen((o) => !o)}
             aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={menuOpen}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/18 bg-black/30 text-cream sm:h-10 sm:w-10 lg:hidden"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/18 bg-black/30 text-cream sm:h-10 sm:w-10 xl:hidden"
           >
             {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
         </div>
       </div>
 
-      {/* Sleek Mobile Menu Drawer */}
       {menuOpen && (
         <nav
           aria-label="Mobile navigation"
-          className="border-t border-white/12 bg-black/65 px-4 py-3 shadow-2xl backdrop-blur-xl lg:hidden"
+          className="border-t border-white/12 bg-black/75 px-4 py-3 shadow-2xl backdrop-blur-xl xl:hidden"
         >
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {NAV_ITEMS.map((item) => (
               <a
                 key={item.id}

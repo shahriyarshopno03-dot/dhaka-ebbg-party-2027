@@ -19,5 +19,5 @@
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
-  "exclude": ["node_modules", "shahriyarshopno03-dot"]
+  "exclude": ["node_modules", "shahriyarshopno03-dot", "cloud-run-api"]
 }

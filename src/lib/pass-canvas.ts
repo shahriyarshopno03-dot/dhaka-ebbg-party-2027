@@ -5,6 +5,7 @@ import type {
   GuestEntry,
   PassFormat,
   PlateConfig,
+  SelfieFrameConfig,
   TimeCapsuleData,
 } from './types';
 
@@ -1429,4 +1430,141 @@ export async function renderTimeCapsulePng(
   ctx.restore();
   return canvas.toDataURL('image/png', 1.0);
 }
+
+export async function renderSelfieFramePng(
+  selfie: SelfieFrameConfig,
+  inviteHost: string
+): Promise<string> {
+  await waitForFonts();
+  const W = 1080;
+  const H = 1350;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+
+  const isGold = selfie.style === 'aiub-gold';
+  const isNeon = selfie.style === 'hatirjheel-neon';
+
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  if (isGold) {
+    bg.addColorStop(0, '#1B140B');
+    bg.addColorStop(0.5, '#2A1F10');
+    bg.addColorStop(1, '#120D07');
+  } else if (isNeon) {
+    bg.addColorStop(0, '#072233');
+    bg.addColorStop(0.5, '#191D3D');
+    bg.addColorStop(1, '#32142F');
+  } else {
+    bg.addColorStop(0, '#0E1A3D');
+    bg.addColorStop(0.5, '#2E192D');
+    bg.addColorStop(1, '#26140F');
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  const accentA = isGold ? '#FFF0B5' : isNeon ? '#22D3EE' : '#FFCA62';
+  const accentB = isGold ? '#D4A24C' : isNeon ? '#FB7185' : '#FF692D';
+  const borderGrad = ctx.createLinearGradient(52, 52, W - 52, H - 52);
+  borderGrad.addColorStop(0, accentA);
+  borderGrad.addColorStop(1, accentB);
+
+  const cardX = 52;
+  const cardY = 52;
+  const cardW = W - 104;
+  const cardH = H - 104;
+
+  ctx.save();
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 38);
+  ctx.fillStyle = 'rgba(10,14,28,0.88)';
+  ctx.fill();
+  ctx.strokeStyle = borderGrad;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.clip();
+
+  // Top Header Strip
+  ctx.textAlign = 'center';
+  ctx.fillStyle = accentA;
+  ctx.font = `800 22px ${BODY_FONT}`;
+  ctx.fillText(
+    isGold ? '★  AIUB VIP 31ST NIGHT EDITION  ★' : '31 DEC 2026  •  DHAKA ROOFTOP',
+    W / 2,
+    cardY + 62
+  );
+  ctx.fillStyle = '#FFF2D7';
+  ctx.font = `900 58px ${DISPLAY_FONT}`;
+  ctx.fillText('DHAKA E-BBQ PARTY 2027', W / 2, cardY + 124);
+
+  // User Photo Frame (with safe naturalWidth/naturalHeight cover crop)
+  const px = cardX + 46;
+  const py = cardY + 162;
+  const pw = cardW - 92;
+  const ph = 700;
+
+  ctx.save();
+  drawRoundedRect(ctx, px, py, pw, ph, 26);
+  ctx.clip();
+  try {
+    const img = await loadImage(selfie.photoDataUrl || '/images/hero-chef.png');
+    drawCoverImage(ctx, img, px, py, pw, ph, false, 0.35);
+  } catch {
+    ctx.fillStyle = '#1B223C';
+    ctx.fillRect(px, py, pw, ph);
+  }
+  ctx.restore();
+
+  drawRoundedRect(ctx, px, py, pw, ph, 26);
+  ctx.strokeStyle = borderGrad;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Sticker pill top-right of photo
+  ctx.beginPath();
+  ctx.arc(px + pw - 52, py + 52, 46, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(10,14,28,0.82)';
+  ctx.fill();
+  ctx.strokeStyle = accentA;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.font = `400 52px ${BODY_FONT}`;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(selfie.sticker || '🔥', px + pw - 52, py + 56);
+  ctx.textBaseline = 'alphabetic';
+
+  // Caption & Name
+  ctx.fillStyle = accentA;
+  ctx.font = `700 34px ${BANGLA_FONT}`;
+  const lines = wrapTextLines(ctx, `“${selfie.caption || 'Happy New Year 2027!'}”`, cardW - 140, 2);
+  lines.forEach((line, i) => ctx.fillText(line, W / 2, py + ph + 78 + i * 44));
+
+  ctx.fillStyle = '#FFF2D7';
+  const nameSize = fitTextSize(
+    ctx,
+    (selfie.name || 'Dhaka Legend').toUpperCase(),
+    cardW - 140,
+    46,
+    24,
+    '400',
+    FUN_FONT
+  );
+  ctx.font = `400 ${nameSize}px ${FUN_FONT}`;
+  ctx.fillText((selfie.name || 'Dhaka Legend').toUpperCase(), W / 2, cardY + cardH - 178);
+
+  // Footer
+  ctx.fillStyle = accentB;
+  ctx.fillRect(cardX, cardY + cardH - 118, cardW, 118);
+  ctx.fillStyle = '#140B04';
+  ctx.font = `700 18px ${BODY_FONT}`;
+  ctx.fillText('MAKE YOUR 2027 PHOTO FRAME AT', W / 2, cardY + cardH - 72);
+  const urlSize = fitTextSize(ctx, inviteHost, cardW - 100, 32, 18, '700', MONO_FONT);
+  ctx.font = `700 ${urlSize}px ${MONO_FONT}`;
+  ctx.fillStyle = '#0A0E1C';
+  ctx.fillText(inviteHost, W / 2, cardY + cardH - 28);
+
+  ctx.restore();
+  return canvas.toDataURL('image/png', 1.0);
+}
+
 

@@ -289,3 +289,32 @@ body {
 .animate-bulb-glow {
   animation: bulbGlow ease-in-out infinite;
 }
+
+@keyframes discoSweepLeft {
+  0%,
+  100% {
+    transform: rotate(-22deg);
+  }
+  50% {
+    transform: rotate(24deg);
+  }
+}
+
+@keyframes discoSweepRight {
+  0%,
+  100% {
+    transform: rotate(22deg);
+  }
+  50% {
+    transform: rotate(-24deg);
+  }
+}
+
+.animate-disco-sweep-left {
+  animation: discoSweepLeft 4.8s ease-in-out infinite;
+}
+
+.animate-disco-sweep-right {
+  animation: discoSweepRight 5.4s ease-in-out infinite;
+}
+

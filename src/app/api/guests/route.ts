@@ -4,6 +4,11 @@ import type { PassTier } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
+const NO_STORE = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+  Pragma: 'no-cache',
+};
+
 function readCookieFromHeader(cookieHeader: string | null, name: string): string | null {
   if (!cookieHeader) return null;
   for (const part of cookieHeader.split(';')) {
@@ -20,9 +25,12 @@ export async function GET(req: Request) {
       searchParams.get('deviceId') ||
       readCookieFromHeader(req.headers.get('cookie'), 'ebq_device_id');
     const payload = await getGuestsPayload(deviceId);
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { headers: NO_STORE });
   } catch {
-    return NextResponse.json({ error: 'Unable to load guest list.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Unable to load guest list.' },
+      { status: 500, headers: NO_STORE }
+    );
   }
 }
 
@@ -53,7 +61,7 @@ export async function POST(req: Request) {
       deviceId: deviceId || undefined,
     });
 
-    const headers = new Headers();
+    const headers = new Headers(NO_STORE);
     if (deviceId) {
       headers.append(
         'Set-Cookie',
@@ -67,7 +75,7 @@ export async function POST(req: Request) {
     return NextResponse.json(result, { status: 201, headers });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Could not issue pass.';
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json({ error: message }, { status: 400, headers: NO_STORE });
   }
 }
 
@@ -75,14 +83,17 @@ export async function PATCH(req: Request) {
   try {
     const body = (await req.json()) as { id?: string };
     if (!body.id) {
-      return NextResponse.json({ error: 'Missing guest id.' }, { status: 400 });
+      return NextResponse.json({ error: 'Missing guest id.' }, { status: 400, headers: NO_STORE });
     }
     const updated = await cheerGuest(body.id);
     if (!updated) {
-      return NextResponse.json({ error: 'Guest not found.' }, { status: 404 });
+      return NextResponse.json({ error: 'Guest not found.' }, { status: 404, headers: NO_STORE });
     }
-    return NextResponse.json({ guest: updated });
+    return NextResponse.json({ guest: updated }, { headers: NO_STORE });
   } catch {
-    return NextResponse.json({ error: 'Unable to send cheer.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Unable to send cheer.' },
+      { status: 500, headers: NO_STORE }
+    );
   }
 }

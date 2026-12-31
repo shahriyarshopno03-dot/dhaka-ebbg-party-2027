@@ -14,6 +14,8 @@ import {
   Hourglass,
   RotateCcw,
   Lock,
+  Brain,
+  Compass,
 } from 'lucide-react';
 import type { FortuneResult, PlateConfig, TimeCapsuleData } from '@/lib/types';
 import { audioEngine } from '@/lib/audio-engine';
@@ -25,7 +27,75 @@ interface FunExtrasSectionProps {
   onGenerateCapsuleCard: (capsule: TimeCapsuleData) => void;
 }
 
-type ExtraTab = 'fortune' | 'naga' | 'chanda' | 'capsule' | 'plate' | 'excuse';
+type ExtraTab = 'fortune' | 'wheel' | 'quiz' | 'naga' | 'chanda' | 'capsule' | 'plate' | 'excuse';
+
+const DARE_WEDGES = [
+  { label: 'Hookah Bar', color: '#FF692D', dare: 'Sing 2 lines of "Hookah Bar" in your group voice note right now! 🎤🔥' },
+  { label: 'bKash Dare', color: '#E8BA4C', dare: 'Text the richest friend: "31st night chanda 500 bKash koro bhai!" 💸' },
+  { label: 'Secret Crush', color: '#EC4899', dare: 'Tell the squad the FIRST letter of your 2026 crush! 👀' },
+  { label: 'Chutney King', color: '#10B981', dare: 'Admit how many parathas you actually eat when they are free! 🫓' },
+  { label: 'AIUB Shoutout', color: '#38BDF8', dare: 'Send a 2027 "Happy New Year" voice note to your favorite CR/friend! 👑' },
+  { label: 'Naga Challenge', color: '#EF4444', dare: 'Play the 10s Naga Game tab and beat 35 taps — share proof! 🌶️' },
+  { label: 'Last Photo', color: '#8B5CF6', dare: 'Drop the 3rd photo in your gallery (if safe!) into the group chat! 📸' },
+  { label: 'VIP Toast', color: '#F59E0B', dare: 'Give a dramatic 10-second speech thanking your friends for 2026! 🥂' },
+];
+
+const QUIZ_QUESTIONS = [
+  {
+    q: 'It is 10:55 PM on 31st Night Dhaka. What are you doing?',
+    options: [
+      { label: 'Fanning koyla like a pro chef 🔥', type: 'commander' },
+      { label: 'Checking phone: "kobe ashbi bro?"', type: 'ghost' },
+      { label: 'Queuing Hookah Bar on Bluetooth 🎶', type: 'dj' },
+      { label: 'Standing right next to hot parathas 🍗', type: 'sniper' },
+    ],
+  },
+  {
+    q: 'Someone posts the total BBQ bill in the Messenger group:',
+    options: [
+      { label: 'Calculates per-person split in 3 seconds', type: 'commander' },
+      { label: 'Suddenly has "bKash server down" 💀', type: 'ghost' },
+      { label: 'Sends a funny sticker & changes the song', type: 'dj' },
+      { label: 'Already eating leg piece #2 silently', type: 'sniper' },
+    ],
+  },
+  {
+    q: 'Clock strikes 12:00 AM — Happy New Year 2027!',
+    options: [
+      { label: 'Lights the biggest firework on the roof', type: 'commander' },
+      { label: 'Watches from blanket & sends "Happy NY" text', type: 'ghost' },
+      { label: 'Drops the bass at full 100% volume', type: 'dj' },
+      { label: 'Grabs the last crispy chicken quarter!', type: 'sniper' },
+    ],
+  },
+];
+
+const QUIZ_RESULTS: Record<string, { title: string; bangla: string; desc: string; emoji: string }> = {
+  commander: {
+    title: 'Kuratoli Charcoal Commander',
+    bangla: 'কয়লার সেনাপতি!',
+    desc: 'Without you the BBQ stays raw and the night never starts. Pure rooftop leadership!',
+    emoji: '🔥',
+  },
+  ghost: {
+    title: 'The 11:59 PM bKash Ghost',
+    bangla: 'চাঁদা বাকি লিজেন্ড!',
+    desc: 'Master of disappearing when money is mentioned and reappearing exactly when food is served!',
+    emoji: '💸',
+  },
+  dj: {
+    title: 'The Hookah Bar DJ Boss',
+    bangla: 'রুপটপ ডিজে বস!',
+    desc: 'Controls the Aux cord, controls the party. You keep Dhaka dancing straight into 2027!',
+    emoji: '🎧',
+  },
+  sniper: {
+    title: 'The Free Paratha Sniper',
+    bangla: 'পরোটা স্নাইপার!',
+    desc: 'Zero drama, 100% precision. Always secures the biggest leg quarter & extra green chutney!',
+    emoji: '🍗',
+  },
+};
 
 const EXCUSES = [
   'Ammu, ami bashay-i achi—Dhaka’r shobai amar Wi-Fi te ashche! Dhua nai, noise nai.',
@@ -111,6 +181,18 @@ export function FunExtrasSection({
 }: FunExtrasSectionProps) {
   const [tab, setTab] = useState<ExtraTab>('fortune');
 
+  // Dare Wheel state
+  const [wheelDeg, setWheelDeg] = useState(0);
+  const [wheelSpinning, setWheelSpinning] = useState(false);
+  const [wheelWinner, setWheelWinner] = useState<(typeof DARE_WEDGES)[number] | null>(null);
+  const [copiedDare, setCopiedDare] = useState(false);
+
+  // Party Quiz state
+  const [quizStep, setQuizStep] = useState(0);
+  const [quizScores, setQuizScores] = useState<Record<string, number>>({});
+  const [quizDone, setQuizDone] = useState<string | null>(null);
+  const [copiedQuiz, setCopiedQuiz] = useState(false);
+
   // Plate state
   const [plate, setPlate] = useState<PlateConfig>({
     glaze: 'Naga Fire',
@@ -171,6 +253,44 @@ export function FunExtrasSection({
     };
   }, []);
 
+  const spinWheel = () => {
+    if (wheelSpinning) return;
+    setWheelSpinning(true);
+    setWheelWinner(null);
+    const winnerIdx = Math.floor(Math.random() * DARE_WEDGES.length);
+    const wedgeAngle = 360 / DARE_WEDGES.length;
+    const targetMod = 360 - (winnerIdx * wedgeAngle + wedgeAngle / 2);
+    const nextDeg = wheelDeg + 360 * 5 + ((targetMod - (wheelDeg % 360) + 360) % 360);
+    setWheelDeg(nextDeg);
+
+    let tickCount = 0;
+    const tickTimer = window.setInterval(() => {
+      audioEngine.playWheelTick();
+      tickCount += 1;
+      if (tickCount >= 18) window.clearInterval(tickTimer);
+    }, 150);
+
+    window.setTimeout(() => {
+      setWheelSpinning(false);
+      setWheelWinner(DARE_WEDGES[winnerIdx]);
+      audioEngine.playPassStamp();
+    }, 3400);
+  };
+
+  const handleQuizPick = (type: string) => {
+    audioEngine.playReactionPop();
+    const updated = { ...quizScores, [type]: (quizScores[type] || 0) + 1 };
+    setQuizScores(updated);
+    if (quizStep + 1 < QUIZ_QUESTIONS.length) {
+      setQuizStep(quizStep + 1);
+    } else {
+      const winner =
+        Object.entries(updated).sort((a, b) => b[1] - a[1])[0]?.[0] || 'commander';
+      setQuizDone(winner);
+      audioEngine.playPassStamp();
+    }
+  };
+
   const startNagaGame = () => {
     if (nagaIntervalRef.current) window.clearInterval(nagaIntervalRef.current);
     setNagaScore(0);
@@ -217,7 +337,6 @@ export function FunExtrasSection({
 
   const activeFortune = FORTUNES[fortuneIdx];
   const nagaRank = getSpiceRank(nagaScore);
-
   const payingCount = Math.max(1, chandaFriends - Math.min(chandaBaki, chandaFriends - 1));
   const fairShare = Math.ceil(chandaTotal / Math.max(1, chandaFriends));
   const actualShare = Math.ceil(chandaTotal / payingCount);
@@ -257,43 +376,17 @@ export function FunExtrasSection({
   };
 
   const TABS: { id: ExtraTab; label: string; icon: React.ReactNode; activeClass: string }[] = [
-    {
-      id: 'fortune',
-      label: '2027 Fortune',
-      icon: <Sparkles className="h-3.5 w-3.5" />,
-      activeClass: 'bg-gold text-[#140E02]',
-    },
-    {
-      id: 'naga',
-      label: 'Naga Game',
-      icon: <Flame className="h-3.5 w-3.5" />,
-      activeClass: 'bg-ember text-[#160B04]',
-    },
-    {
-      id: 'chanda',
-      label: 'Chanda Split',
-      icon: <Calculator className="h-3.5 w-3.5" />,
-      activeClass: 'bg-emerald-400 text-[#071A10]',
-    },
-    {
-      id: 'capsule',
-      label: 'Time Capsule',
-      icon: <Hourglass className="h-3.5 w-3.5" />,
-      activeClass: 'bg-gold text-[#140E02]',
-    },
-    {
-      id: 'plate',
-      label: 'BBQ Plate',
-      icon: <Utensils className="h-3.5 w-3.5" />,
-      activeClass: 'bg-ember text-[#160B04]',
-    },
-    {
-      id: 'excuse',
-      label: 'Excuses',
-      icon: <ShieldAlert className="h-3.5 w-3.5" />,
-      activeClass: 'bg-cream text-[#140E02]',
-    },
+    { id: 'fortune', label: 'Fortune', icon: <Sparkles className="h-3.5 w-3.5" />, activeClass: 'bg-gold text-[#140E02]' },
+    { id: 'wheel', label: 'Dare Wheel', icon: <Compass className="h-3.5 w-3.5" />, activeClass: 'bg-pink-400 text-[#1F0714]' },
+    { id: 'quiz', label: 'Party Quiz', icon: <Brain className="h-3.5 w-3.5" />, activeClass: 'bg-cyan-300 text-[#041E24]' },
+    { id: 'naga', label: 'Naga Game', icon: <Flame className="h-3.5 w-3.5" />, activeClass: 'bg-ember text-[#160B04]' },
+    { id: 'chanda', label: 'Chanda', icon: <Calculator className="h-3.5 w-3.5" />, activeClass: 'bg-emerald-400 text-[#071A10]' },
+    { id: 'capsule', label: 'Capsule', icon: <Hourglass className="h-3.5 w-3.5" />, activeClass: 'bg-gold text-[#140E02]' },
+    { id: 'plate', label: 'Plate', icon: <Utensils className="h-3.5 w-3.5" />, activeClass: 'bg-ember text-[#160B04]' },
+    { id: 'excuse', label: 'Excuses', icon: <ShieldAlert className="h-3.5 w-3.5" />, activeClass: 'bg-cream text-[#140E02]' },
   ];
+
+  const quizArchetype = quizDone ? QUIZ_RESULTS[quizDone] || QUIZ_RESULTS.commander : null;
 
   return (
     <section
@@ -301,23 +394,23 @@ export function FunExtrasSection({
       className="mx-auto max-w-[1260px] scroll-mt-24 px-4 py-8 sm:px-6 sm:py-12"
     >
       <div className="studio-card p-5 sm:p-8">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-          <div className="shrink-0">
+        <div className="flex flex-col gap-4">
+          <div>
             <span className="text-xs font-extrabold uppercase tracking-[0.16em] text-gold">
-              31st Night Arcade &amp; Viral Side Quests
+              31st Night Arcade &amp; Viral Side Quests (8 Games)
             </span>
             <h2 className="mt-1 font-display text-3xl font-black uppercase tracking-tight text-cream sm:text-4xl">
-              Fortune, Naga Game, Chanda &amp; More
+              Fortune, Dare Wheel, Quiz, Naga &amp; More
             </h2>
           </div>
 
-          <div className="flex flex-wrap gap-1 rounded-2xl border border-white/14 bg-black/30 p-1.5 xl:flex-nowrap">
+          <div className="flex flex-wrap gap-1.5 rounded-2xl border border-white/14 bg-black/30 p-1.5">
             {TABS.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold transition ${
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold transition ${
                   tab === t.id ? `${t.activeClass} shadow-sm` : 'text-slateMuted hover:text-cream'
                 }`}
               >
@@ -328,7 +421,183 @@ export function FunExtrasSection({
           </div>
         </div>
 
-        {/* Tab 1: 2027 Fortune Story Card */}
+        {/* Tab: Spin the Dare Wheel */}
+        {tab === 'wheel' && (
+          <div className="mt-6 grid grid-cols-1 items-center gap-6 rounded-2xl border border-pink-400/30 bg-black/28 p-6 lg:grid-cols-12">
+            <div className="flex flex-col items-center lg:col-span-6">
+              <div className="relative h-64 w-64 sm:h-72 sm:w-72">
+                {/* Pointer arrow */}
+                <div className="absolute -top-3 left-1/2 z-20 h-0 w-0 -translate-x-1/2 border-l-[12px] border-r-[12px] border-t-[20px] border-l-transparent border-r-transparent border-t-gold drop-shadow-lg" />
+                <svg
+                  viewBox="0 0 240 240"
+                  className="h-full w-full drop-shadow-[0_14px_30px_rgba(0,0,0,0.6)]"
+                  style={{
+                    transform: `rotate(${wheelDeg}deg)`,
+                    transition: wheelSpinning
+                      ? 'transform 3.4s cubic-bezier(0.14, 0.85, 0.22, 1)'
+                      : 'none',
+                  }}
+                >
+                  {DARE_WEDGES.map((w, i) => {
+                    const a0 = (i * 45 - 90) * (Math.PI / 180);
+                    const a1 = ((i + 1) * 45 - 90) * (Math.PI / 180);
+                    const x0 = 120 + 112 * Math.cos(a0);
+                    const y0 = 120 + 112 * Math.sin(a0);
+                    const x1 = 120 + 112 * Math.cos(a1);
+                    const y1 = 120 + 112 * Math.sin(a1);
+                    const mid = (i * 45 + 22.5) - 90;
+                    return (
+                      <g key={w.label}>
+                        <path
+                          d={`M120,120 L${x0},${y0} A112,112 0 0,1 ${x1},${y1} Z`}
+                          fill={w.color}
+                          stroke="#0E1428"
+                          strokeWidth="3"
+                        />
+                        <text
+                          x="120"
+                          y="120"
+                          fill="#120E14"
+                          fontSize="10"
+                          fontWeight="900"
+                          textAnchor="middle"
+                          transform={`rotate(${mid} 120 120) translate(68 3)`}
+                        >
+                          {w.label}
+                        </text>
+                      </g>
+                    );
+                  })}
+                  <circle cx="120" cy="120" r="22" fill="#0E1428" stroke="#FFCA62" strokeWidth="4" />
+                  <text x="120" y="124" fill="#FFCA62" fontSize="9" fontWeight="900" textAnchor="middle">
+                    2027
+                  </text>
+                </svg>
+              </div>
+              <button
+                type="button"
+                onClick={spinWheel}
+                disabled={wheelSpinning}
+                className="btn-3d-gold mt-5 inline-flex items-center gap-2 rounded-full px-7 py-3 text-xs font-black uppercase tracking-wider disabled:opacity-60"
+              >
+                <Compass className={`h-4 w-4 ${wheelSpinning ? 'animate-spin' : ''}`} />
+                {wheelSpinning ? 'Spinning...' : 'Spin 31st Night Wheel!'}
+              </button>
+            </div>
+
+            <div className="flex flex-col justify-center text-center lg:col-span-6 lg:text-left">
+              <span className="font-bangla text-xs font-bold text-pink-300">
+                ৩১স্ট নাইট ট্রুথ/ডেয়ার হুইল • Group Fun
+              </span>
+              {wheelWinner ? (
+                <>
+                  <h3 className="mt-2 font-display text-4xl font-black uppercase text-gold-light sm:text-5xl">
+                    {wheelWinner.label}
+                  </h3>
+                  <p className="mt-3 rounded-2xl border border-pink-400/35 bg-black/40 p-4 text-base font-bold leading-relaxed text-cream">
+                    &ldquo;{wheelWinner.dare}&rdquo;
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2.5 lg:justify-start">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void copyText(
+                          `🎡 Dhaka E-BBQ 2027 Dare Wheel gave me [${wheelWinner.label}]: ${wheelWinner.dare}`,
+                          setCopiedDare
+                        )
+                      }
+                      className="btn-3d-ember inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-extrabold uppercase tracking-wide"
+                    >
+                      {copiedDare ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                      {copiedDare ? 'Dare Copied!' : 'Copy Dare to Group'}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h3 className="mt-2 font-display text-4xl font-black uppercase text-cream sm:text-5xl">
+                    Spin for a Hilarious Rooftop Dare!
+                  </h3>
+                  <p className="mt-2 text-sm text-slateMuted">
+                    Challenge your friends tonight—Sing Hookah Bar, bKash Dare, Last Gallery Photo,
+                    or AIUB Shoutout!
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Tab: Party Personality Quiz */}
+        {tab === 'quiz' && (
+          <div className="mt-6 rounded-2xl border border-cyan-300/30 bg-black/28 p-6 text-center sm:p-8">
+            <span className="font-bangla text-xs font-bold text-cyan-200">
+              তুমি কোন টাইপের ৩১স্ট নাইট ফ্রেন্ড? • 3-Question Quiz
+            </span>
+            {!quizArchetype ? (
+              <div className="mx-auto mt-4 max-w-xl">
+                <span className="font-mono text-[11px] font-bold text-gold-light">
+                  QUESTION {quizStep + 1} / {QUIZ_QUESTIONS.length}
+                </span>
+                <h3 className="mt-2 font-display text-3xl font-black uppercase text-cream sm:text-4xl">
+                  {QUIZ_QUESTIONS[quizStep].q}
+                </h3>
+                <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {QUIZ_QUESTIONS[quizStep].options.map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => handleQuizPick(opt.type)}
+                      className="rounded-2xl border border-white/15 bg-black/35 px-4 py-3.5 text-sm font-bold text-cream transition hover:border-cyan-300 hover:bg-cyan-400/15 active:scale-95"
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="mx-auto mt-3 max-w-lg">
+                <div className="text-6xl">{quizArchetype.emoji}</div>
+                <span className="mt-2 block font-bangla text-sm font-bold text-cyan-200">
+                  {quizArchetype.bangla}
+                </span>
+                <h3 className="font-display text-4xl font-black uppercase text-gold-light sm:text-5xl">
+                  {quizArchetype.title}
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-slateMuted">{quizArchetype.desc}</p>
+                <div className="mt-6 flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copyText(
+                        `🧠 My Dhaka E-BBQ 2027 Personality: ${quizArchetype.emoji} ${quizArchetype.title} (${quizArchetype.bangla})!`,
+                        setCopiedQuiz
+                      )
+                    }
+                    className="btn-3d-gold inline-flex items-center gap-1.5 rounded-xl px-5 py-3 text-xs font-extrabold uppercase tracking-wide"
+                  >
+                    {copiedQuiz ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    {copiedQuiz ? 'Copied!' : 'Copy Result'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuizStep(0);
+                      setQuizScores({});
+                      setQuizDone(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/35 px-4 py-3 text-xs font-bold text-cream hover:border-cyan-300"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Retake Quiz
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab: 2027 Fortune Story Card */}
         {tab === 'fortune' && (
           <div className="mt-6 rounded-2xl border border-gold/30 bg-black/25 p-6 text-center sm:p-8">
             <span className="font-bangla text-xs font-bold text-gold">
@@ -412,11 +681,7 @@ export function FunExtrasSection({
                     }
                     className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black/35 px-4 py-3 text-xs font-bold text-cream/85 transition hover:border-white/40"
                   >
-                    {copiedFortune ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" />
-                    )}
+                    {copiedFortune ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                     {copiedFortune ? 'Copied' : 'Copy'}
                   </button>
                 </div>
@@ -425,7 +690,7 @@ export function FunExtrasSection({
           </div>
         )}
 
-        {/* Tab 2: 10-Second Dhaka Naga Spice Challenge Mini-Game */}
+        {/* Tab: 10s Naga Challenge */}
         {tab === 'naga' && (
           <div className="mt-6 rounded-2xl border border-ember/35 bg-black/28 p-6 text-center sm:p-8">
             <div className="mx-auto flex max-w-md items-center justify-between text-xs font-bold">
@@ -459,9 +724,7 @@ export function FunExtrasSection({
             {nagaPhase === 'playing' && (
               <div className="mx-auto mt-4 max-w-md">
                 <div className="flex items-center justify-between font-mono text-sm font-bold">
-                  <span className="tabular-nums text-ember">
-                    ⏱ {nagaTimeLeft.toFixed(1)}s
-                  </span>
+                  <span className="tabular-nums text-ember">⏱ {nagaTimeLeft.toFixed(1)}s</span>
                   <span className="tabular-nums text-2xl font-black text-gold-light">
                     {nagaScore} TAPS
                   </span>
@@ -525,11 +788,7 @@ export function FunExtrasSection({
                     }
                     className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/35 px-4 py-3 text-xs font-bold text-cream hover:border-gold"
                   >
-                    {copiedNaga ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5 text-gold" />
-                    )}
+                    {copiedNaga ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-gold" />}
                     {copiedNaga ? 'Score Copied!' : 'Copy Score'}
                   </button>
                 </div>
@@ -538,7 +797,7 @@ export function FunExtrasSection({
           </div>
         )}
 
-        {/* Tab 3: Hilarious Chanda Split & Baki Notice Calculator */}
+        {/* Tab: Chanda Split */}
         {tab === 'chanda' && (
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-6">
@@ -644,7 +903,7 @@ export function FunExtrasSection({
           </div>
         )}
 
-        {/* Tab 4: 2027 Time Capsule Pledge */}
+        {/* Tab: Time Capsule */}
         {tab === 'capsule' && (
           <form onSubmit={handleSealCapsule} className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-7">
@@ -735,7 +994,7 @@ export function FunExtrasSection({
           </form>
         )}
 
-        {/* Tab 5: Virtual BBQ Plate Builder */}
+        {/* Tab: BBQ Plate */}
         {tab === 'plate' && (
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="overflow-hidden rounded-2xl border border-white/12 bg-black/30 lg:col-span-5">
@@ -858,7 +1117,7 @@ export function FunExtrasSection({
           </div>
         )}
 
-        {/* Tab 6: 31st Night Excuse Generator */}
+        {/* Tab: Excuses */}
         {tab === 'excuse' && (
           <div className="mt-6 rounded-2xl border border-white/12 bg-black/28 p-6 text-center sm:p-10">
             <span className="text-xs font-bold uppercase tracking-[0.16em] text-gold">

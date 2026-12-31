@@ -10,6 +10,8 @@ interface HeroSectionProps {
   totalCount: number;
   vipCount: number;
   lockedPass: GuestEntry | null;
+  sparklerMode: boolean;
+  onToggleSparkler: () => void;
   onOpenClaimStandard: () => void;
   onOpenClaimVip: () => void;
   onViewLockedPass: () => void;
@@ -22,6 +24,8 @@ export function HeroSection({
   totalCount,
   vipCount,
   lockedPass,
+  sparklerMode,
+  onToggleSparkler,
   onOpenClaimStandard,
   onOpenClaimVip,
   onViewLockedPass,
@@ -276,7 +280,7 @@ export function HeroSection({
               />
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={onStartFireworksShow}
@@ -294,6 +298,18 @@ export function HeroSection({
                 className="rounded-full border border-white/20 bg-black/35 px-3.5 py-2 text-xs font-bold text-gold-light backdrop-blur-md transition hover:border-gold/55"
               >
                 Spell Name in Sky 🎆
+              </button>
+              <button
+                type="button"
+                onClick={onToggleSparkler}
+                aria-pressed={sparklerMode}
+                className={`rounded-full border px-3.5 py-2 text-xs font-bold backdrop-blur-md transition ${
+                  sparklerMode
+                    ? 'border-gold bg-gold text-[#140E02] shadow-[0_0_20px_rgba(255,202,98,0.45)]'
+                    : 'border-white/20 bg-black/35 text-cream/90 hover:border-gold/55'
+                }`}
+              >
+                {sparklerMode ? '✨ Sparkler ON' : '✨ Sparkler Pen'}
               </button>
             </div>
           </div>

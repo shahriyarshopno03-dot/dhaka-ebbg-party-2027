@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Users, Crown, Flame, Search, MapPin, MessageSquareQuote } from 'lucide-react';
+import { Users, Crown, Flame, Search, MapPin, MessageSquareQuote, RefreshCw } from 'lucide-react';
 import type { GuestEntry } from '@/lib/types';
 
 interface GuestListSectionProps {
@@ -9,6 +9,10 @@ interface GuestListSectionProps {
   totalCount: number;
   vipCount: number;
   lockedPass: GuestEntry | null;
+  storageMode: 'cloud' | 'kv' | 'local';
+  lastSyncedLabel: string;
+  refreshing: boolean;
+  onRefresh: () => void;
   onCheer: (guestId: string) => void;
   onJoinClick: () => void;
   onViewPassClick: () => void;
@@ -21,6 +25,10 @@ export function GuestListSection({
   totalCount,
   vipCount,
   lockedPass,
+  storageMode,
+  lastSyncedLabel,
+  refreshing,
+  onRefresh,
   onCheer,
   onJoinClick,
   onViewPassClick,
@@ -65,23 +73,50 @@ export function GuestListSection({
   };
 
   return (
-    <section id="guests" className="mx-auto max-w-[1220px] px-4 py-8 sm:px-6 sm:py-12">
+    <section id="guests" className="mx-auto max-w-[1260px] scroll-mt-24 px-4 py-8 sm:px-6 sm:py-12">
       <div className="studio-card p-5 sm:p-8">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <Users className="h-5 w-5 text-ember" />
               <h2 className="text-2xl font-extrabold tracking-tight text-cream sm:text-[1.85rem]">
                 Guest List &amp; Shoutouts
               </h2>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                  storageMode === 'cloud'
+                    ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300'
+                    : 'border-gold/35 bg-gold/10 text-gold-light'
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    storageMode === 'cloud' ? 'animate-pulse bg-emerald-400' : 'bg-gold'
+                  }`}
+                />
+                {storageMode === 'cloud' ? 'Live Sync ON' : 'Synced'}
+              </span>
             </div>
             <p className="mt-1 text-sm text-slateMuted">
-              Live check-ins from Dhaka, across Bangladesh &amp; verified AIUB VIP guests.
+              Real-time check-ins visible to every friend across Dhaka &amp; AIUB.
+              {lastSyncedLabel && (
+                <span className="ml-2 font-mono text-[11px] text-gold-light/75">
+                  • Updated {lastSyncedLabel}
+                </span>
+              )}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-night px-3.5 py-1.5 text-xs font-bold text-cream">
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25 active:scale-95"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+            <span className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-black/30 px-3.5 py-1.5 text-xs font-bold text-cream">
               <Users className="h-3.5 w-3.5 text-ember" />
               {totalCount} joined
             </span>
@@ -203,6 +238,11 @@ export function GuestListSection({
                               <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-[#FCEAB0] to-[#E8BA4C] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#140E02]">
                                 <Crown className="h-2.5 w-2.5" />
                                 AIUB VIP
+                              </span>
+                            )}
+                            {guest.isLive && (
+                              <span className="inline-flex shrink-0 items-center rounded-full border border-emerald-400/45 bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-emerald-300">
+                                NEW
                               </span>
                             )}
                           </div>

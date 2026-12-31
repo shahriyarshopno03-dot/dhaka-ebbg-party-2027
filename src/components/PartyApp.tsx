@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Flame, Music2, X } from 'lucide-react';
 import {
   DEFAULT_BATASH_COUNT,
@@ -9,7 +9,6 @@ import {
   GIFT_TREAT_ITEMS,
   POLL_QUESTIONS,
   ROOFTOP_THEMES,
-  type DjMood,
   type FortuneResult,
   type GiftTreatData,
   type GiftTreatItemId,
@@ -23,7 +22,11 @@ import {
   type ReactionCounts,
   type ReactionKey,
   type RooftopThemeId,
+  type RooftopWish,
+  type SelfieFrameConfig,
+  type SongDedication,
   type TimeCapsuleData,
+  type WishColor,
 } from '@/lib/types';
 import { MIDNIGHT_2027_MS, parseDemoOffsetMs } from '@/lib/dhaka-time';
 import {
@@ -45,11 +48,13 @@ import { Navbar } from './Navbar';
 import { LiveTickerBar } from './LiveTickerBar';
 import { InviteWelcomeBanner } from './InviteWelcomeBanner';
 import { HeroSection } from './HeroSection';
-import { RooftopVibeStrip } from './RooftopVibeStrip';
+import { RooftopJukebox, type JukeboxControlHandle } from './RooftopJukebox';
+import { FloatingMiniPlayer } from './FloatingMiniPlayer';
 import { InteractiveGrillSection } from './InteractiveGrillSection';
 import { CommunityHubSection } from './CommunityHubSection';
 import { TimeLockedDropsSection } from './TimeLockedDropsSection';
 import { PassStationSection } from './PassStationSection';
+import { RooftopStudioSection } from './RooftopStudioSection';
 import { ClaimPassModal } from './ClaimPassModal';
 import { PassModal, type PassModalTarget } from './PassModal';
 import { GiftUnwrapModal } from './GiftUnwrapModal';
@@ -88,11 +93,24 @@ function defaultPollsState(): PollsResponse {
 const VALID_THEME_IDS = new Set<RooftopThemeId>(ROOFTOP_THEMES.map((t) => t.id));
 const VALID_GIFT_IDS = new Set<GiftTreatItemId>(GIFT_TREAT_ITEMS.map((g) => g.id));
 
+const FALLBACK_WISHES: RooftopWish[] = [
+  {
+    id: 'seed-wish-1',
+    name: 'Swapnil • AIUB',
+    message: 'Shobai mile 2027 ta best year banabo ইনশাআল্লাহ! 🔥',
+    color: 'gold',
+    tag: '2027 Vibe',
+    likes: 24,
+    createdAt: '2026-12-31T12:00:00.000Z',
+  },
+];
+
 export function PartyApp() {
   const skyRef = useRef<FireworksSkyHandle | null>(null);
+  const jukeboxControlRef = useRef<JukeboxControlHandle | null>(null);
   const autoFiredMidnight = useRef(false);
-  const userMutedRef = useRef(false);
-  const moodRef = useRef<DjMood>('festive');
+  const deviceIdRef = useRef('');
+  const lockedPassRef = useRef<GuestEntry | null>(null);
 
   const [demoOffsetMs, setDemoOffsetMs] = useState(0);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -100,9 +118,15 @@ export function PartyApp() {
   const [inviterName, setInviterName] = useState('');
   const [deviceId, setDeviceId] = useState('');
 
-  // Living rooftop theme
+  // Visual atmosphere modes
   const [theme, setTheme] = useState<RooftopThemeId>('twilight');
+  const [discoMode, setDiscoMode] = useState(false);
+  const [sparklerMode, setSparklerMode] = useState(false);
 
+  // Cloud-synced live data
+  const [storageMode, setStorageMode] = useState<'cloud' | 'kv' | 'local'>('cloud');
+  const [lastSyncedLabel, setLastSyncedLabel] = useState('');
+  const [refreshingGuests, setRefreshingGuests] = useState(false);
   const [guests, setGuests] = useState<GuestEntry[]>(SEED_GUESTS);
   const [totalCount, setTotalCount] = useState(INITIAL_VIP_TOTAL + INITIAL_STANDARD_TOTAL);
   const [vipCount, setVipCount] = useState(INITIAL_VIP_TOTAL);
@@ -113,32 +137,47 @@ export function PartyApp() {
   const [reactions, setReactions] = useState<ReactionCounts>(DEFAULT_REACTIONS);
   const [batashCount, setBatashCount] = useState(DEFAULT_BATASH_COUNT);
   const [polls, setPolls] = useState<PollsResponse>(() => defaultPollsState());
+  const [wishes, setWishes] = useState<RooftopWish[]>(FALLBACK_WISHES);
+  const [dedications, setDedications] = useState<SongDedication[]>([]);
+
+  // Jukebox meta synced upward for Navbar, LiveTickerBar, and FloatingMiniPlayer
+  const [musicMeta, setMusicMeta] = useState({
+    title: 'Hookah Bar',
+    artist: 'Himesh Reshammiya',
+    playing: false,
+    needsUnlock: true,
+  });
+  const [musicPromptDismissed, setMusicPromptDismissed] = useState(false);
 
   // Strict 1-Pass-Per-Device locked pass
   const [lockedPass, setLockedPass] = useState<GuestEntry | null>(null);
   const [claimOpen, setClaimOpen] = useState(false);
   const [claimMode, setClaimMode] = useState<PassTier>('standard');
   const [modalTarget, setModalTarget] = useState<PassModalTarget | null>(null);
-
-  // Virtual BBQ Gift Reveal Modal
   const [incomingGift, setIncomingGift] = useState<GiftTreatData | null>(null);
-
-  // Auto-music state
-  const [audioPlaying, setAudioPlaying] = useState(false);
-  const [djMood, setDjMood] = useState<DjMood>('festive');
-  const [audioVolume, setAudioVolume] = useState(0.62);
-  const [needsAudioUnlock, setNeedsAudioUnlock] = useState(false);
-  const [musicPromptDismissed, setMusicPromptDismissed] = useState(false);
 
   const [showActive, setShowActive] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg((curr) => (curr === msg ? '' : curr)), 2600);
-  };
+  }, []);
 
-  // Apply theme attribute & persist
+  const handlePlaybackMeta = useCallback(
+    (meta: { title: string; artist: string; playing: boolean; needsUnlock: boolean }) => {
+      setMusicMeta((prev) =>
+        prev.title === meta.title &&
+        prev.artist === meta.artist &&
+        prev.playing === meta.playing &&
+        prev.needsUnlock === meta.needsUnlock
+          ? prev
+          : meta
+      );
+    },
+    []
+  );
+
   const applyTheme = (nextTheme: RooftopThemeId) => {
     setTheme(nextTheme);
     if (typeof document !== 'undefined') {
@@ -158,11 +197,86 @@ export function PartyApp() {
     showToast(`Theme: ${next.name} (${next.banglaLabel})`);
   };
 
-  useEffect(() => {
-    let activeDeviceId = '';
-    let localLocked: GuestEntry | null = null;
-    let cleanupGesture: (() => void) | null = null;
+  const syncLiveData = useCallback(async (showSpinner = false) => {
+    if (showSpinner) setRefreshingGuests(true);
+    const activeDev = deviceIdRef.current;
+    const localLocked = lockedPassRef.current;
+    const localExtras = localLocked ? [localLocked] : [];
+    const qs = activeDev ? `?deviceId=${encodeURIComponent(activeDev)}` : '';
 
+    try {
+      const res = await fetch(`/api/guests${qs}`, { cache: 'no-store' });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = (await res.json()) as GuestsResponse;
+        setStorageMode(data.storageMode || 'cloud');
+        const serverLocked = data.myPass || localLocked;
+        if (serverLocked) {
+          setLockedPass(serverLocked);
+          lockedPassRef.current = serverLocked;
+          saveLockedLocalPass(serverLocked);
+        }
+        const extras = serverLocked ? [serverLocked] : localExtras;
+        setGuests(mergeGuests(data.guests, extras));
+        setTotalCount(data.totalCount);
+        setVipCount(data.vipCount);
+        setNextVipCode(data.nextVipCode);
+        setNextStandardCode(data.nextStandardCode);
+        setLastSyncedLabel(
+          new Date().toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          })
+        );
+      }
+    } catch {
+      if (localExtras.length) setGuests((prev) => mergeGuests(prev, localExtras));
+    }
+
+    try {
+      const [lRes, rRes, pRes, wRes, dRes] = await Promise.all([
+        fetch('/api/lanterns', { cache: 'no-store' }),
+        fetch('/api/reactions', { cache: 'no-store' }),
+        fetch(`/api/polls${qs}`, { cache: 'no-store' }),
+        fetch('/api/wishes', { cache: 'no-store' }),
+        fetch('/api/dedications', { cache: 'no-store' }),
+      ]);
+
+      if (lRes.ok && (lRes.headers.get('content-type') || '').includes('application/json')) {
+        const lData = (await lRes.json()) as { lanterns?: LanternWish[] };
+        if (Array.isArray(lData.lanterns) && lData.lanterns.length) setLanterns(lData.lanterns);
+      }
+      if (rRes.ok && (rRes.headers.get('content-type') || '').includes('application/json')) {
+        const rData = (await rRes.json()) as { reactions?: ReactionCounts; batashCount?: number };
+        if (rData.reactions) setReactions({ ...DEFAULT_REACTIONS, ...rData.reactions });
+        if (typeof rData.batashCount === 'number') setBatashCount(rData.batashCount);
+      }
+      if (pRes.ok && (pRes.headers.get('content-type') || '').includes('application/json')) {
+        const pData = (await pRes.json()) as PollsResponse;
+        if (pData.votes) {
+          setPolls((prev) => ({
+            votes: pData.votes,
+            myVotes: { ...prev.myVotes, ...(pData.myVotes || {}) },
+            totalVotes: pData.totalVotes || prev.totalVotes,
+          }));
+        }
+      }
+      if (wRes.ok && (wRes.headers.get('content-type') || '').includes('application/json')) {
+        const wData = (await wRes.json()) as { wishes?: RooftopWish[] };
+        if (Array.isArray(wData.wishes) && wData.wishes.length) setWishes(wData.wishes);
+      }
+      if (dRes.ok && (dRes.headers.get('content-type') || '').includes('application/json')) {
+        const dData = (await dRes.json()) as { dedications?: SongDedication[] };
+        if (Array.isArray(dData.dedications)) setDedications(dData.dedications);
+      }
+    } catch {
+      // keep existing live UI state
+    } finally {
+      if (showSpinner) setRefreshingGuests(false);
+    }
+  }, []);
+
+  useEffect(() => {
     if (typeof window !== 'undefined') {
       setInviteUrl(window.location.origin);
       const params = new URLSearchParams(window.location.search);
@@ -170,7 +284,6 @@ export function PartyApp() {
       setDemoOffsetMs(offset);
       setNowMs(Date.now() + offset);
 
-      // Load saved theme
       try {
         const savedTheme = localStorage.getItem('dhaka_ebbg_theme_2027') as RooftopThemeId | null;
         if (savedTheme && VALID_THEME_IDS.has(savedTheme)) {
@@ -183,14 +296,12 @@ export function PartyApp() {
         document.documentElement.setAttribute('data-theme', 'twilight');
       }
 
-      // Personalized inviter welcome
       const rawInviter = params.get('invitedBy');
       if (rawInviter) {
         const clean = rawInviter.trim().replace(/\s+/g, ' ').slice(0, 32);
         if (clean) setInviterName(clean);
       }
 
-      // Incoming Virtual BBQ Gift Treat deep link (?giftFrom=&giftTo=&giftItem=&giftNote=)
       const gFrom = params.get('giftFrom');
       const gTo = params.get('giftTo');
       if (gFrom && gTo) {
@@ -203,143 +314,44 @@ export function PartyApp() {
           itemId: meta.id,
           itemLabel: meta.label,
           itemEmoji: meta.emoji,
-          note: (params.get('giftNote') || 'Happy New Year 2027! Enjoy your hot BBQ treat!').trim().slice(0, 96),
+          note: (params.get('giftNote') || 'Happy New Year 2027! Enjoy your hot BBQ treat!')
+            .trim()
+            .slice(0, 96),
         });
       }
 
-      activeDeviceId = getOrCreateDeviceId();
-      setDeviceId(activeDeviceId);
-      localLocked = getLockedLocalPass();
+      const activeDev = getOrCreateDeviceId();
+      deviceIdRef.current = activeDev;
+      setDeviceId(activeDev);
+
+      const localLocked = getLockedLocalPass();
       if (localLocked) {
+        lockedPassRef.current = localLocked;
         setLockedPass(localLocked);
       }
 
-      // Load local poll votes as instant fallback
       try {
         const rawPollVotes = localStorage.getItem('dhaka_ebbg_my_polls_2027');
         if (rawPollVotes) {
           const parsedMyVotes = JSON.parse(rawPollVotes) as Record<string, string>;
-          setPolls((prev) => ({
-            ...prev,
-            myVotes: { ...prev.myVotes, ...parsedMyVotes },
-          }));
+          setPolls((prev) => ({ ...prev, myVotes: { ...prev.myVotes, ...parsedMyVotes } }));
         }
       } catch {
         // ignore
       }
-
-      // Bulletproof Auto-Music: attempt immediate autoplay, else unlock on VERY FIRST gesture anywhere
-      try {
-        userMutedRef.current = localStorage.getItem('dhaka_ebbg_muted_2027') === '1';
-      } catch {
-        userMutedRef.current = false;
-      }
-
-      if (!userMutedRef.current) {
-        void audioEngine.tryAutoStart().then((status) => {
-          if (userMutedRef.current) return;
-          if (status === 'playing') {
-            setAudioPlaying(true);
-            setNeedsAudioUnlock(false);
-          } else {
-            setNeedsAudioUnlock(true);
-            const unlock = (ev: Event) => {
-              const target = ev.target as HTMLElement | null;
-              if (target?.closest('[data-audio-mute="true"]')) return;
-              if (userMutedRef.current) {
-                removeListeners();
-                return;
-              }
-              const next = audioEngine.setPlaying(true, moodRef.current);
-              setAudioPlaying(next.playing);
-              setDjMood(next.mood);
-              setNeedsAudioUnlock(false);
-              removeListeners();
-            };
-            const removeListeners = () => {
-              window.removeEventListener('pointerdown', unlock, true);
-              window.removeEventListener('touchstart', unlock, true);
-              window.removeEventListener('keydown', unlock, true);
-            };
-            window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
-            window.addEventListener('touchstart', unlock, { capture: true, passive: true });
-            window.addEventListener('keydown', unlock, { capture: true, passive: true });
-            cleanupGesture = removeListeners;
-          }
-        });
-      }
     }
 
-    const loadAll = async () => {
-      const localExtras = localLocked ? [localLocked] : [];
-      try {
-        const qs = activeDeviceId ? `?deviceId=${encodeURIComponent(activeDeviceId)}` : '';
-        const res = await fetch(`/api/guests${qs}`, { cache: 'no-store' });
-        if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
-          const data = (await res.json()) as GuestsResponse;
-          const serverLocked = data.myPass || localLocked;
-          if (serverLocked) {
-            setLockedPass(serverLocked);
-            saveLockedLocalPass(serverLocked);
-          }
-          const extras = serverLocked ? [serverLocked] : localExtras;
-          setGuests(mergeGuests(data.guests, extras));
-          setTotalCount(data.totalCount);
-          setVipCount(data.vipCount);
-          setNextVipCode(data.nextVipCode);
-          setNextStandardCode(data.nextStandardCode);
-        }
-      } catch {
-        if (localExtras.length) setGuests((prev) => mergeGuests(prev, localExtras));
-      }
+    void syncLiveData(false);
 
-      try {
-        const lRes = await fetch('/api/lanterns', { cache: 'no-store' });
-        if (lRes.ok && (lRes.headers.get('content-type') || '').includes('application/json')) {
-          const lData = (await lRes.json()) as { lanterns?: LanternWish[] };
-          if (Array.isArray(lData.lanterns) && lData.lanterns.length) setLanterns(lData.lanterns);
-        }
-      } catch {
-        // keep seeded
+    // 8-second live cloud sync while tab is visible so EVERY friend sees new names automatically!
+    const liveTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncLiveData(false);
       }
+    }, 8000);
 
-      try {
-        const rRes = await fetch('/api/reactions', { cache: 'no-store' });
-        if (rRes.ok && (rRes.headers.get('content-type') || '').includes('application/json')) {
-          const rData = (await rRes.json()) as {
-            reactions?: ReactionCounts;
-            batashCount?: number;
-          };
-          if (rData.reactions) setReactions({ ...DEFAULT_REACTIONS, ...rData.reactions });
-          if (typeof rData.batashCount === 'number') setBatashCount(rData.batashCount);
-        }
-      } catch {
-        // keep defaults
-      }
-
-      try {
-        const qs = activeDeviceId ? `?deviceId=${encodeURIComponent(activeDeviceId)}` : '';
-        const pRes = await fetch(`/api/polls${qs}`, { cache: 'no-store' });
-        if (pRes.ok && (pRes.headers.get('content-type') || '').includes('application/json')) {
-          const pData = (await pRes.json()) as PollsResponse;
-          if (pData.votes) {
-            setPolls((prev) => ({
-              votes: pData.votes,
-              myVotes: { ...prev.myVotes, ...(pData.myVotes || {}) },
-              totalVotes: pData.totalVotes || prev.totalVotes,
-            }));
-          }
-        }
-      } catch {
-        // keep defaults
-      }
-    };
-
-    void loadAll();
-    return () => {
-      cleanupGesture?.();
-    };
-  }, []);
+    return () => window.clearInterval(liveTimer);
+  }, [syncLiveData]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -365,6 +377,7 @@ export function PartyApp() {
 
   const lockAndShowPass = (guest: GuestEntry, isVipBurst: boolean) => {
     setLockedPass(guest);
+    lockedPassRef.current = guest;
     saveLockedLocalPass(guest);
     setGuests((prev) => mergeGuests(prev, [guest]));
     setClaimOpen(false);
@@ -376,6 +389,8 @@ export function PartyApp() {
       skyRef.current?.launchAt(window.innerWidth * 0.5, window.innerHeight * 0.28);
     }
     setModalTarget({ kind: 'guest', guest });
+    // Refresh live shared cloud list right after pass creation
+    window.setTimeout(() => void syncLiveData(false), 600);
   };
 
   const handleClaimStandard = async (input: {
@@ -439,6 +454,7 @@ export function PartyApp() {
         shoutout: input.shoutout,
         cheers: 1,
         joinedAt: new Date().toISOString(),
+        isLive: true,
       };
       setTotalCount((c) => c + 1);
       setNextStandardCode(`EBBQ-${String(nextNum + 1).padStart(4, '0')}`);
@@ -515,6 +531,7 @@ export function PartyApp() {
         cheers: 1,
         joinedAt: new Date().toISOString(),
         isAiubStudent: true,
+        isLive: true,
       };
       setTotalCount((c) => c + 1);
       setVipCount((c) => c + 1);
@@ -540,10 +557,7 @@ export function PartyApp() {
       return {
         votes: { ...prev.votes, [pollId]: nextPollVotes },
         myVotes: nextMyVotes,
-        totalVotes: {
-          ...prev.totalVotes,
-          [pollId]: (prev.totalVotes[pollId] || 0) + 1,
-        },
+        totalVotes: { ...prev.totalVotes, [pollId]: (prev.totalVotes[pollId] || 0) + 1 },
       };
     });
 
@@ -585,10 +599,7 @@ export function PartyApp() {
     })
       .then(async (res) => {
         if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
-          const data = (await res.json()) as {
-            reactions?: ReactionCounts;
-            batashCount?: number;
-          };
+          const data = (await res.json()) as { reactions?: ReactionCounts; batashCount?: number };
           if (data.reactions) setReactions({ ...DEFAULT_REACTIONS, ...data.reactions });
           if (typeof data.batashCount === 'number') setBatashCount(data.batashCount);
         }
@@ -629,7 +640,7 @@ export function PartyApp() {
         }
       }
     } catch {
-      // fallback below
+      // fallback
     }
     const localLantern: LanternWish = {
       id: `local-lantern-${Date.now()}`,
@@ -643,13 +654,95 @@ export function PartyApp() {
     return true;
   };
 
+  const handleAddWish = async (input: {
+    name: string;
+    message: string;
+    color: WishColor;
+    tag: string;
+  }): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/wishes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = (await res.json()) as { wishes?: RooftopWish[] };
+        if (Array.isArray(data.wishes)) {
+          setWishes(data.wishes);
+          showToast('Pinned to Live Neon Wish Wall! ✨');
+          return true;
+        }
+      }
+    } catch {
+      // fallback
+    }
+    setWishes((prev) => [
+      {
+        id: `local-wish-${Date.now()}`,
+        name: input.name,
+        message: input.message,
+        color: input.color,
+        tag: input.tag,
+        likes: 1,
+        createdAt: new Date().toISOString(),
+      },
+      ...prev,
+    ]);
+    showToast('Pinned to Wish Wall! ✨');
+    return true;
+  };
+
+  const handleLikeWish = (id: string) => {
+    setWishes((prev) => prev.map((w) => (w.id === id ? { ...w, likes: w.likes + 1 } : w)));
+    void fetch('/api/wishes', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    }).catch(() => {});
+  };
+
+  const handleDedicateSong = async (input: {
+    from: string;
+    to: string;
+    songTitle: string;
+    note: string;
+  }) => {
+    try {
+      const res = await fetch('/api/dedications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = (await res.json()) as { dedications?: SongDedication[] };
+        if (Array.isArray(data.dedications)) {
+          setDedications(data.dedications);
+          showToast(`🎶 Dedicated ${input.songTitle} to ${input.to}!`);
+          return;
+        }
+      }
+    } catch {
+      // fallback
+    }
+    setDedications((prev) => [
+      {
+        id: `local-ded-${Date.now()}`,
+        ...input,
+        createdAt: new Date().toISOString(),
+      },
+      ...prev,
+    ]);
+    showToast(`🎶 Dedicated ${input.songTitle} to ${input.to}!`);
+  };
+
   const defaultUserName = lockedPass?.name || '';
 
   const handleShare = async (): Promise<boolean> => {
     const shareTarget = defaultUserName
       ? `${inviteUrl.replace(/\/$/, '')}/?invitedBy=${encodeURIComponent(defaultUserName)}`
       : inviteUrl;
-    const shareText = `Join Dhaka E-BBQ Party 2027! Live grill, sky-name fireworks, polls, BBQ treat gifting, auto DJ & official AIUB VIP passes: ${shareTarget}`;
+    const shareText = `Join Dhaka E-BBQ Party 2027! Hookah Bar Vinyl Jukebox, Live Guest Sync, Selfie Frame, Dare Wheel & official AIUB VIP passes: ${shareTarget}`;
     try {
       if (navigator.share) {
         await navigator.share({
@@ -661,7 +754,7 @@ export function PartyApp() {
         return true;
       }
     } catch {
-      // fall through
+      // fallback
     }
     try {
       await navigator.clipboard.writeText(shareTarget);
@@ -672,66 +765,11 @@ export function PartyApp() {
     }
   };
 
-  const handleToggleAudio = () => {
-    const next = audioEngine.togglePlay();
-    setAudioPlaying(next.playing);
-    setDjMood(next.mood);
-    moodRef.current = next.mood;
-    setNeedsAudioUnlock(false);
-    userMutedRef.current = !next.playing;
-    try {
-      if (!next.playing) localStorage.setItem('dhaka_ebbg_muted_2027', '1');
-      else localStorage.removeItem('dhaka_ebbg_muted_2027');
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleChangeMood = (mood: DjMood) => {
-    moodRef.current = mood;
-    userMutedRef.current = false;
-    setNeedsAudioUnlock(false);
-    try {
-      localStorage.removeItem('dhaka_ebbg_muted_2027');
-    } catch {
-      // ignore
-    }
-    const next = audioEngine.setMood(mood);
-    setAudioPlaying(next.playing);
-    setDjMood(next.mood);
-  };
-
-  const handleChangeVolume = (vol: number) => {
-    const updated = audioEngine.setVolume(vol);
-    setAudioVolume(updated);
-  };
-
-  const handleOpenPlate = (plate: PlateConfig, name: string) => {
-    audioEngine.playPassStamp();
-    setModalTarget({ kind: 'plate', plate, guestName: name });
-  };
-
-  const handleOpenFortune = (fortune: FortuneResult, name: string) => {
-    audioEngine.playPassStamp();
-    setModalTarget({ kind: 'fortune', fortune, guestName: name });
-  };
-
-  const handleOpenGiftCard = (gift: GiftTreatData, giftUrl: string) => {
-    audioEngine.playPassStamp();
-    setModalTarget({ kind: 'gift', gift, giftUrl });
-  };
-
-  const handleOpenCapsuleCard = (capsule: TimeCapsuleData) => {
-    audioEngine.playPassStamp();
-    setModalTarget({ kind: 'capsule', capsule });
-  };
-
   return (
     <div className="relative min-h-screen text-cream">
-      {/* Vibrant Living Dhaka 31st Night Rooftop Sky + Skyline + Sky Lanterns */}
-      <RooftopAtmosphere theme={theme} />
+      <RooftopAtmosphere theme={theme} discoMode={discoMode} />
 
-      <FireworksSkyCanvas ref={skyRef} onShowChange={setShowActive} />
+      <FireworksSkyCanvas ref={skyRef} onShowChange={setShowActive} sparklerMode={sparklerMode} />
 
       <MidnightShowOverlay
         active={showActive}
@@ -742,10 +780,11 @@ export function PartyApp() {
       />
 
       <Navbar
-        audioPlaying={audioPlaying}
-        needsAudioUnlock={needsAudioUnlock}
+        audioPlaying={musicMeta.playing}
+        needsAudioUnlock={musicMeta.needsUnlock}
+        nowPlayingTitle={musicMeta.title}
         theme={theme}
-        onToggleAudio={handleToggleAudio}
+        onToggleAudio={() => jukeboxControlRef.current?.togglePlay()}
         onCycleTheme={handleCycleTheme}
         onShare={handleShare}
       />
@@ -755,6 +794,9 @@ export function PartyApp() {
         totalCount={totalCount}
         vipCount={vipCount}
         batashCount={batashCount}
+        nowPlayingTitle={musicMeta.title}
+        isMusicPlaying={musicMeta.playing}
+        latestDedication={dedications[0]}
       />
 
       <InviteWelcomeBanner
@@ -768,6 +810,13 @@ export function PartyApp() {
           totalCount={totalCount}
           vipCount={vipCount}
           lockedPass={lockedPass}
+          sparklerMode={sparklerMode}
+          onToggleSparkler={() => {
+            setSparklerMode((v) => {
+              showToast(!v ? '✨ Sparkler Pen ON — drag across the sky!' : 'Sparkler Pen OFF');
+              return !v;
+            });
+          }}
           onOpenClaimStandard={() => openClaim('standard')}
           onOpenClaimVip={() => openClaim('aiub-vip')}
           onViewLockedPass={() =>
@@ -777,21 +826,28 @@ export function PartyApp() {
           onStartFireworksShow={() => skyRef.current?.startMidnightShow(24000)}
         />
 
-        <RooftopVibeStrip
-          audioPlaying={audioPlaying}
-          djMood={djMood}
-          audioVolume={audioVolume}
+        <RooftopJukebox
           theme={theme}
+          discoMode={discoMode}
           reactions={reactions}
-          onToggleAudio={handleToggleAudio}
-          onChangeMood={handleChangeMood}
-          onChangeVolume={handleChangeVolume}
+          dedications={dedications}
+          defaultName={defaultUserName}
+          controlRef={jukeboxControlRef}
           onChangeTheme={(next) => {
             applyTheme(next);
             const meta = ROOFTOP_THEMES.find((t) => t.id === next);
             if (meta) showToast(`Theme: ${meta.name}`);
           }}
+          onToggleDisco={() => {
+            setDiscoMode((v) => {
+              showToast(!v ? '🪩 Disco Spotlights ON!' : 'Disco Spotlights OFF');
+              return !v;
+            });
+          }}
           onReact={handleReact}
+          onDedicate={handleDedicateSong}
+          onPlaybackMeta={handlePlaybackMeta}
+          onToast={showToast}
         />
 
         <InteractiveGrillSection
@@ -806,7 +862,10 @@ export function PartyApp() {
           inviteUrl={inviteUrl}
           defaultSenderName={defaultUserName}
           onVotePoll={handleVotePoll}
-          onOpenGiftCard={handleOpenGiftCard}
+          onOpenGiftCard={(gift, giftUrl) => {
+            audioEngine.playPassStamp();
+            setModalTarget({ kind: 'gift', gift, giftUrl });
+          }}
           onPreviewGiftUnwrap={(gift) => setIncomingGift(gift)}
           onToast={showToast}
         />
@@ -821,14 +880,27 @@ export function PartyApp() {
           }
         />
 
+        <RooftopStudioSection
+          wishes={wishes}
+          defaultName={defaultUserName}
+          onAddWish={handleAddWish}
+          onLikeWish={handleLikeWish}
+          onOpenSelfieCard={(selfie: SelfieFrameConfig) => {
+            audioEngine.playPassStamp();
+            setModalTarget({ kind: 'selfie', selfie });
+          }}
+        />
+
         <TimeLockedDropsSection
           nowMs={nowMs}
           lanterns={lanterns}
           defaultName={defaultUserName}
           onAddLantern={handleAddLantern}
-          onOpenDinnerReceipt={() =>
-            handleOpenPlate(
-              {
+          onOpenDinnerReceipt={() => {
+            audioEngine.playPassStamp();
+            setModalTarget({
+              kind: 'plate',
+              plate: {
                 glaze: 'Naga Fire',
                 parathaCount: 2,
                 chutney: true,
@@ -837,9 +909,9 @@ export function PartyApp() {
                 coldDrink: true,
                 spiceLevel: 4,
               },
-              defaultUserName || 'Midnight Legend'
-            )
-          }
+              guestName: defaultUserName || 'Midnight Legend',
+            });
+          }}
         />
 
         <GuestListSection
@@ -847,6 +919,10 @@ export function PartyApp() {
           totalCount={totalCount}
           vipCount={vipCount}
           lockedPass={lockedPass}
+          storageMode={storageMode}
+          lastSyncedLabel={lastSyncedLabel}
+          refreshing={refreshingGuests}
+          onRefresh={() => void syncLiveData(true)}
           onCheer={handleCheer}
           onJoinClick={() => openClaim('standard')}
           onViewPassClick={() =>
@@ -856,14 +932,23 @@ export function PartyApp() {
 
         <FunExtrasSection
           defaultName={defaultUserName}
-          onGeneratePlateCard={handleOpenPlate}
-          onGenerateFortuneCard={handleOpenFortune}
-          onGenerateCapsuleCard={handleOpenCapsuleCard}
+          onGeneratePlateCard={(plate: PlateConfig, name: string) => {
+            audioEngine.playPassStamp();
+            setModalTarget({ kind: 'plate', plate, guestName: name });
+          }}
+          onGenerateFortuneCard={(fortune: FortuneResult, name: string) => {
+            audioEngine.playPassStamp();
+            setModalTarget({ kind: 'fortune', fortune, guestName: name });
+          }}
+          onGenerateCapsuleCard={(capsule: TimeCapsuleData) => {
+            audioEngine.playPassStamp();
+            setModalTarget({ kind: 'capsule', capsule });
+          }}
         />
       </main>
 
       <footer
-        className="relative z-10 mt-8 border-t border-white/12 backdrop-blur-md transition-colors duration-500"
+        className="relative z-10 mt-8 border-t border-white/12 pb-20 backdrop-blur-md transition-colors duration-500 sm:pb-8"
         style={{ background: 'var(--footer-bg)' }}
       >
         <div className="mx-auto flex max-w-[1260px] flex-col items-center justify-between gap-3 px-4 py-7 text-center sm:flex-row sm:px-6 sm:text-left">
@@ -884,38 +969,38 @@ export function PartyApp() {
         </div>
       </footer>
 
-      {/* Non-intrusive Auto-Music Unlock Pill (only shown before browser unlocks audio) */}
-      {needsAudioUnlock && !audioPlaying && !musicPromptDismissed && (
+      {/* Floating Mini Player Dock (appears cleanly when scrolled past Jukebox) */}
+      <FloatingMiniPlayer
+        trackTitle={musicMeta.title}
+        trackArtist={musicMeta.artist}
+        playing={musicMeta.playing}
+        onPrev={() => jukeboxControlRef.current?.prev()}
+        onTogglePlay={() => jukeboxControlRef.current?.togglePlay()}
+        onNext={() => jukeboxControlRef.current?.next()}
+        onJumpToJukebox={() =>
+          document.getElementById('music')?.scrollIntoView({ behavior: 'smooth' })
+        }
+      />
+
+      {/* Non-intrusive Auto-Music Unlock Pill (only shown before first gesture) */}
+      {musicMeta.needsUnlock && !musicMeta.playing && !musicPromptDismissed && (
         <div
           data-no-firework="true"
-          className="fixed bottom-5 left-1/2 z-[48] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-gold/65 bg-black/82 px-4 py-2 text-xs font-bold text-gold-light shadow-[0_8px_32px_rgba(255,165,62,0.35)] backdrop-blur-xl sm:bottom-auto sm:left-auto sm:right-6 sm:top-[122px] sm:translate-x-0"
+          className="fixed bottom-20 left-1/2 z-[48] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-gold/65 bg-black/85 px-4 py-2 text-xs font-bold text-gold-light shadow-[0_8px_32px_rgba(255,165,62,0.38)] backdrop-blur-xl sm:bottom-auto sm:left-auto sm:right-6 sm:top-[122px] sm:translate-x-0"
         >
           <button
             type="button"
-            onClick={() => {
-              userMutedRef.current = false;
-              const next = audioEngine.setPlaying(true, moodRef.current);
-              setAudioPlaying(next.playing);
-              setNeedsAudioUnlock(false);
-            }}
+            onClick={() => jukeboxControlRef.current?.playTrackByIndex(0)}
             className="inline-flex items-center gap-2"
           >
             <Music2 className="h-4 w-4 animate-pulse text-ember" />
-            <span>Tap for 31st Night Music</span>
+            <span>Tap to Play Hookah Bar 🔥</span>
           </button>
           <button
             type="button"
             data-audio-mute="true"
             aria-label="Dismiss music prompt"
-            onClick={() => {
-              setMusicPromptDismissed(true);
-              userMutedRef.current = true;
-              try {
-                localStorage.setItem('dhaka_ebbg_muted_2027', '1');
-              } catch {
-                // ignore
-              }
-            }}
+            onClick={() => setMusicPromptDismissed(true)}
             className="ml-1 rounded-full p-0.5 text-slateMuted hover:text-cream"
           >
             <X className="h-3.5 w-3.5" />
@@ -926,7 +1011,7 @@ export function PartyApp() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#FFDE93] px-4 py-2 text-xs font-extrabold text-[#161004] shadow-2xl"
+          className="fixed bottom-20 left-1/2 z-[60] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#FFDE93] px-4 py-2 text-xs font-extrabold text-[#161004] shadow-2xl sm:bottom-6"
         >
           {toastMsg}
         </div>
@@ -936,9 +1021,9 @@ export function PartyApp() {
         gift={incomingGift}
         onClose={() => setIncomingGift(null)}
         onClaimPass={() => openClaim('standard')}
-        onSendBack={() => {
-          document.getElementById('community')?.scrollIntoView({ behavior: 'smooth' });
-        }}
+        onSendBack={() =>
+          document.getElementById('community')?.scrollIntoView({ behavior: 'smooth' })
+        }
         onTriggerBurst={() => {
           skyRef.current?.launchAt(window.innerWidth * 0.35, window.innerHeight * 0.3);
           skyRef.current?.launchAt(window.innerWidth * 0.65, window.innerHeight * 0.3);

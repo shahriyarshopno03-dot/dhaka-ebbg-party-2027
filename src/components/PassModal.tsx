@@ -15,6 +15,7 @@ import {
   Lock,
   Gift,
   Hourglass,
+  Camera,
 } from 'lucide-react';
 import type {
   FortuneResult,
@@ -22,6 +23,7 @@ import type {
   GuestEntry,
   PassFormat,
   PlateConfig,
+  SelfieFrameConfig,
   TimeCapsuleData,
 } from '@/lib/types';
 import {
@@ -29,6 +31,7 @@ import {
   renderFortuneCardPng,
   renderGiftCardPng,
   renderPlateCardPng,
+  renderSelfieFramePng,
   renderStandardPassPng,
   renderTimeCapsulePng,
 } from '@/lib/pass-canvas';
@@ -38,7 +41,8 @@ export type PassModalTarget =
   | { kind: 'plate'; plate: PlateConfig; guestName: string }
   | { kind: 'fortune'; fortune: FortuneResult; guestName: string }
   | { kind: 'gift'; gift: GiftTreatData; giftUrl: string }
-  | { kind: 'capsule'; capsule: TimeCapsuleData };
+  | { kind: 'capsule'; capsule: TimeCapsuleData }
+  | { kind: 'selfie'; selfie: SelfieFrameConfig };
 
 interface PassModalProps {
   target: PassModalTarget | null;
@@ -100,6 +104,8 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
           dataUrl = await renderFortuneCardPng(target.fortune, target.guestName, hostLabel);
         } else if (target.kind === 'gift') {
           dataUrl = await renderGiftCardPng(target.gift, hostLabel, target.giftUrl);
+        } else if (target.kind === 'selfie') {
+          dataUrl = await renderSelfieFramePng(target.selfie, hostLabel);
         } else {
           dataUrl = await renderTimeCapsulePng(target.capsule, hostLabel);
         }
@@ -129,7 +135,9 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
           ? `BBQ-Treat-For-${target.gift.to.replace(/\s+/g, '-')}.png`
           : target.kind === 'capsule'
             ? 'Dhaka-EBBQ-2027-Time-Capsule.png'
-            : `${target.guest.passCode}-${format === 'story' ? 'IG-Story' : 'Pass'}.png`;
+            : target.kind === 'selfie'
+              ? 'Dhaka-EBBQ-2027-Selfie-Frame.png'
+              : `${target.guest.passCode}-${format === 'story' ? 'IG-Story' : 'Pass'}.png`;
 
   const handleDownload = () => {
     if (!pngUrl) return;
@@ -151,9 +159,11 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
             ? `🎁 ${target.gift.from} sent you a ${target.gift.itemEmoji} ${target.gift.itemLabel} for 31st Night! Tap to unwrap: ${personalInviteUrl}`
             : target.kind === 'capsule'
               ? `Just sealed my 2027 Time Capsule at Dhaka E-BBQ Party! Seal yours before midnight: ${personalInviteUrl}`
-              : isVip
-                ? `Just unlocked my exclusive ${target.guest.passCode} AIUB VIP Pass for Dhaka E-BBQ Party 2027! Scan my QR or join: ${personalInviteUrl}`
-                : `I joined Dhaka E-BBQ Party 2027 (#${target.guest.passCode})! Claim your official rooftop pass: ${personalInviteUrl}`;
+              : target.kind === 'selfie'
+                ? `Made my 2027 Dhaka E-BBQ Rooftop Photo Frame! Make yours free: ${personalInviteUrl}`
+                : isVip
+                  ? `Just unlocked my exclusive ${target.guest.passCode} AIUB VIP Pass for Dhaka E-BBQ Party 2027! Scan my QR or join: ${personalInviteUrl}`
+                  : `I joined Dhaka E-BBQ Party 2027 (#${target.guest.passCode})! Claim your official rooftop pass: ${personalInviteUrl}`;
 
     try {
       if (navigator.share) {
@@ -214,6 +224,8 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
               <Gift className="h-5 w-5 text-gold" />
             ) : target.kind === 'capsule' ? (
               <Hourglass className="h-5 w-5 text-gold" />
+            ) : target.kind === 'selfie' ? (
+              <Camera className="h-5 w-5 text-ember" />
             ) : isVip ? (
               <Crown className="h-5 w-5 text-gold" />
             ) : (
@@ -221,7 +233,7 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
             )}
             <h3
               className={`font-display text-2xl font-black uppercase tracking-wide ${
-                isVip || target.kind === 'gift' || target.kind === 'capsule'
+                isVip || target.kind === 'gift' || target.kind === 'capsule' || target.kind === 'selfie'
                   ? 'text-gold-light'
                   : 'text-cream'
               }`}
@@ -234,9 +246,11 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
                     ? 'Virtual BBQ Treat Card'
                     : target.kind === 'capsule'
                       ? '2027 Time Capsule Seal'
-                      : isVip
-                        ? 'AIUB VIP Pass'
-                        : 'Your Official Pass'}
+                      : target.kind === 'selfie'
+                        ? '2027 Selfie Frame'
+                        : isVip
+                          ? 'AIUB VIP Pass'
+                          : 'Your Official Pass'}
             </h3>
           </div>
           <button

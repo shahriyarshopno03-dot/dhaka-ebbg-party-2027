@@ -3,6 +3,11 @@ import { castPollVote, getPollsPayload } from '@/lib/guest-store';
 
 export const dynamic = 'force-dynamic';
 
+const NO_STORE = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+  Pragma: 'no-cache',
+};
+
 function readCookieDeviceId(req: Request): string | null {
   const cookieHeader = req.headers.get('cookie') || '';
   const match = cookieHeader.match(/(?:^|;\s*)ebq_device_id=([^;]+)/);
@@ -14,9 +19,12 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const deviceId = searchParams.get('deviceId') || readCookieDeviceId(req);
     const payload = await getPollsPayload(deviceId);
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { headers: NO_STORE });
   } catch {
-    return NextResponse.json({ error: 'Unable to load polls.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Unable to load polls.' },
+      { status: 500, headers: NO_STORE }
+    );
   }
 }
 
@@ -29,9 +37,9 @@ export async function POST(req: Request) {
     };
     const deviceId = (body.deviceId || readCookieDeviceId(req) || '').trim();
     const payload = await castPollVote(body.pollId ?? '', body.optionId ?? '', deviceId);
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { headers: NO_STORE });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unable to record vote.';
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json({ error: message }, { status: 400, headers: NO_STORE });
   }
 }
