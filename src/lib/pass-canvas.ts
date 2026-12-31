@@ -1,5 +1,12 @@
 import QRCode from 'qrcode';
-import type { FortuneResult, GuestEntry, PassFormat, PlateConfig } from './types';
+import type {
+  FortuneResult,
+  GiftTreatData,
+  GuestEntry,
+  PassFormat,
+  PlateConfig,
+  TimeCapsuleData,
+} from './types';
 
 const PASS_W = 1080;
 const PASS_H = 1440;
@@ -1133,3 +1140,293 @@ export async function renderFortuneCardPng(
   ctx.restore();
   return canvas.toDataURL('image/png', 1.0);
 }
+
+export async function renderGiftCardPng(
+  gift: GiftTreatData,
+  inviteHost: string,
+  giftUrl: string
+): Promise<string> {
+  await waitForFonts();
+  const canvas = document.createElement('canvas');
+  canvas.width = PASS_W;
+  canvas.height = PASS_H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+
+  const bg = ctx.createLinearGradient(0, 0, PASS_W, PASS_H);
+  bg.addColorStop(0, '#0E1A3D');
+  bg.addColorStop(0.55, '#2A1D38');
+  bg.addColorStop(1, '#361A20');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, PASS_W, PASS_H);
+
+  const halo = ctx.createRadialGradient(540, 310, 40, 540, 310, 560);
+  halo.addColorStop(0, 'rgba(255,202,98,0.28)');
+  halo.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, PASS_W, PASS_H);
+
+  const cardX = 56;
+  const cardY = 60;
+  const cardW = PASS_W - 112;
+  const cardH = PASS_H - 120;
+
+  const goldGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+  goldGrad.addColorStop(0, '#FFF0B5');
+  goldGrad.addColorStop(0.5, '#FF8B3D');
+  goldGrad.addColorStop(1, '#FFCA62');
+
+  ctx.save();
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 36);
+  ctx.fillStyle = '#131B36';
+  ctx.fill();
+  ctx.strokeStyle = goldGrad;
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.clip();
+
+  try {
+    const img = await loadImage('/images/stage-served.png');
+    drawCoverImage(ctx, img, cardX, cardY, cardW, 430, false, 0.72);
+  } catch {
+    ctx.fillStyle = '#1F2544';
+    ctx.fillRect(cardX, cardY, cardW, 430);
+  }
+
+  const scrim = ctx.createLinearGradient(0, cardY + 210, 0, cardY + 430);
+  scrim.addColorStop(0, 'rgba(19,27,54,0.12)');
+  scrim.addColorStop(1, '#131B36');
+  ctx.fillStyle = scrim;
+  ctx.fillRect(cardX, cardY + 210, cardW, 220);
+
+  // Badge pill
+  drawRoundedRect(ctx, PASS_W / 2 - 220, cardY + 390, 440, 56, 28);
+  ctx.fillStyle = '#FFCA62';
+  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#161004';
+  ctx.font = `800 22px ${BODY_FONT}`;
+  ctx.fillText('🎁  31ST NIGHT BBQ TREAT', PASS_W / 2, cardY + 426);
+
+  ctx.fillStyle = '#FFF2D7';
+  const itemSize = fitTextSize(
+    ctx,
+    `${gift.itemEmoji} ${gift.itemLabel.toUpperCase()}`,
+    cardW - 100,
+    56,
+    30,
+    '900',
+    DISPLAY_FONT
+  );
+  ctx.font = `900 ${itemSize}px ${DISPLAY_FONT}`;
+  ctx.fillText(`${gift.itemEmoji} ${gift.itemLabel.toUpperCase()}`, PASS_W / 2, cardY + 518);
+
+  // FROM / TO cards
+  const boxW = (cardW - 130) / 2;
+  drawRoundedRect(ctx, cardX + 48, cardY + 558, boxW, 118, 22);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,202,98,0.28)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  drawRoundedRect(ctx, cardX + 82 + boxW, cardY + 558, boxW, 118, 22);
+  ctx.fillStyle = 'rgba(255,202,98,0.12)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,202,98,0.52)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#B3B8CC';
+  ctx.font = `700 18px ${BODY_FONT}`;
+  ctx.fillText('FROM', cardX + 76, cardY + 596);
+  ctx.fillStyle = '#FFF2D7';
+  const fromSize = fitTextSize(ctx, gift.from, boxW - 52, 34, 20, '800', BODY_FONT);
+  ctx.font = `800 ${fromSize}px ${BODY_FONT}`;
+  ctx.fillText(gift.from, cardX + 76, cardY + 644);
+
+  ctx.fillStyle = '#FFCA62';
+  ctx.font = `700 18px ${BODY_FONT}`;
+  ctx.fillText('TREATED FOR', cardX + 110 + boxW, cardY + 596);
+  ctx.fillStyle = '#FFF0B5';
+  const toSize = fitTextSize(ctx, gift.to, boxW - 52, 34, 20, '800', BODY_FONT);
+  ctx.font = `800 ${toSize}px ${BODY_FONT}`;
+  ctx.fillText(gift.to, cardX + 110 + boxW, cardY + 644);
+
+  // Note block
+  drawRoundedRect(ctx, cardX + 48, cardY + 706, cardW - 96, 178, 24);
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,105,45,0.42)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FCEAB0';
+  ctx.font = `700 30px ${BANGLA_FONT}`;
+  const lines = wrapTextLines(ctx, `“${gift.note}”`, cardW - 168, 3);
+  const startY = cardY + 786 - (lines.length - 1) * 18;
+  lines.forEach((line, idx) => ctx.fillText(line, PASS_W / 2, startY + idx * 42));
+
+  // QR + Verified Seal row
+  try {
+    const qr = await generateQrCanvas(giftUrl, '#0E1A3D', '#FFF8E6');
+    drawRoundedRect(ctx, cardX + 68, cardY + 918, 198, 198, 20);
+    ctx.fillStyle = '#FFF8E6';
+    ctx.fill();
+    ctx.drawImage(qr, cardX + 78, cardY + 928, 178, 178);
+  } catch {
+    // skip QR safely
+  }
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#4ADE80';
+  ctx.font = `800 22px ${MONO_FONT}`;
+  ctx.fillText('৳0 • PAID BY FRIENDSHIP', cardX + 300, cardY + 972);
+  ctx.fillStyle = '#FFF2D7';
+  ctx.font = `700 26px ${BODY_FONT}`;
+  ctx.fillText('Scan to unwrap your live treat', cardX + 300, cardY + 1016);
+  ctx.fillStyle = '#B3B8CC';
+  ctx.font = `500 21px ${BODY_FONT}`;
+  ctx.fillText('31 Dec 2026 • Dhaka E-BBQ 2027', cardX + 300, cardY + 1054);
+
+  drawOfficialSeal(ctx, cardX + cardW - 120, cardY + 1020, 74, '#FFCA62', 'PAID IN', '৳0', 'LOVE', 0.28);
+
+  // Footer strip
+  ctx.fillStyle = '#FF692D';
+  ctx.fillRect(cardX, cardY + cardH - 130, cardW, 130);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#180B04';
+  ctx.font = `700 20px ${BODY_FONT}`;
+  ctx.fillText('SEND A FREE BBQ TREAT AT', PASS_W / 2, cardY + cardH - 80);
+  const urlSize = fitTextSize(ctx, inviteHost, cardW - 100, 34, 18, '700', MONO_FONT);
+  ctx.font = `700 ${urlSize}px ${MONO_FONT}`;
+  ctx.fillStyle = '#0A0E1C';
+  ctx.fillText(inviteHost, PASS_W / 2, cardY + cardH - 34);
+
+  ctx.restore();
+  return canvas.toDataURL('image/png', 1.0);
+}
+
+const CAPSULE_META: Record<TimeCapsuleData['category'], { label: string; emoji: string }> = {
+  academic: { label: 'ACADEMIC WIN', emoji: '🎓' },
+  career: { label: 'CAREER GLOW-UP', emoji: '🚀' },
+  trips: { label: 'SQUAD TRIPS', emoji: '✈️' },
+  glowup: { label: 'GLOW-UP MODE', emoji: '💪' },
+};
+
+export async function renderTimeCapsulePng(
+  capsule: TimeCapsuleData,
+  inviteHost: string
+): Promise<string> {
+  await waitForFonts();
+  const canvas = document.createElement('canvas');
+  canvas.width = PASS_W;
+  canvas.height = PASS_H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+
+  const bg = ctx.createLinearGradient(0, 0, 0, PASS_H);
+  bg.addColorStop(0, '#0C1736');
+  bg.addColorStop(0.5, '#1B1A33');
+  bg.addColorStop(1, '#120E1D');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, PASS_W, PASS_H);
+
+  const glow = ctx.createRadialGradient(540, 420, 40, 540, 420, 540);
+  glow.addColorStop(0, 'rgba(255,202,98,0.22)');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, PASS_W, PASS_H);
+
+  const cardX = 56;
+  const cardY = 60;
+  const cardW = PASS_W - 112;
+  const cardH = PASS_H - 120;
+  const cat = CAPSULE_META[capsule.category] || CAPSULE_META.glowup;
+
+  ctx.save();
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 36);
+  ctx.fillStyle = '#11162B';
+  ctx.fill();
+  ctx.strokeStyle = '#E8BA4C';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.clip();
+
+  // Inner subtle border
+  drawRoundedRect(ctx, cardX + 22, cardY + 22, cardW - 44, cardH - 44, 24);
+  ctx.strokeStyle = 'rgba(232,186,76,0.28)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FFCA62';
+  ctx.font = `800 22px ${BODY_FONT}`;
+  ctx.fillText('DHAKA E-BBQ 2027  •  TIME CAPSULE VAULT', PASS_W / 2, cardY + 116);
+
+  ctx.fillStyle = '#FFF2D7';
+  ctx.font = `900 84px ${DISPLAY_FONT}`;
+  ctx.fillText('SEALED FOR 2027', PASS_W / 2, cardY + 206);
+
+  ctx.fillStyle = '#B3B8CC';
+  ctx.font = `700 22px ${MONO_FONT}`;
+  ctx.fillText('LOCKED: 31 DEC 2026  →  OPEN: 31 DEC 2027', PASS_W / 2, cardY + 260);
+
+  // Category pill
+  drawRoundedRect(ctx, PASS_W / 2 - 190, cardY + 306, 380, 58, 29);
+  ctx.fillStyle = 'rgba(255,202,98,0.16)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,202,98,0.55)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#FCEAB0';
+  ctx.font = `800 23px ${BODY_FONT}`;
+  ctx.fillText(`${cat.emoji}  ${cat.label}`, PASS_W / 2, cardY + 344);
+
+  // Pledge parchment box
+  drawRoundedRect(ctx, cardX + 66, cardY + 412, cardW - 132, 430, 28);
+  ctx.fillStyle = 'rgba(255,242,215,0.06)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,202,98,0.34)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = '#FFCA62';
+  ctx.font = `700 20px ${BODY_FONT}`;
+  ctx.fillText('MY PROMISE TO MY FUTURE SELF', PASS_W / 2, cardY + 474);
+
+  ctx.fillStyle = '#FFF2D7';
+  ctx.font = `700 36px ${BANGLA_FONT}`;
+  const lines = wrapTextLines(ctx, `“${capsule.pledge}”`, cardW - 220, 5);
+  const startY = cardY + 626 - (lines.length - 1) * 24;
+  lines.forEach((line, idx) => ctx.fillText(line, PASS_W / 2, startY + idx * 52));
+
+  // Signature + Wax seal
+  ctx.fillStyle = '#B3B8CC';
+  ctx.font = `700 20px ${BODY_FONT}`;
+  ctx.fillText('SEALED BY', PASS_W / 2, cardY + 908);
+
+  const safeName = (capsule.name || 'Dhaka Dreamer').trim();
+  ctx.fillStyle = '#FCEAB0';
+  const nameSize = fitTextSize(ctx, safeName, cardW - 160, 58, 28, '400', FUN_FONT);
+  ctx.font = `400 ${nameSize}px ${FUN_FONT}`;
+  ctx.fillText(safeName, PASS_W / 2, cardY + 974);
+
+  drawOfficialSeal(ctx, PASS_W / 2, cardY + 1096, 78, '#FF692D', 'SEALED ON', '31 DEC', 'DHAKA 2026', 0.42);
+
+  // Bottom bar
+  ctx.fillStyle = '#E8BA4C';
+  ctx.fillRect(cardX, cardY + cardH - 122, cardW, 122);
+  ctx.fillStyle = '#181003';
+  ctx.font = `700 19px ${BODY_FONT}`;
+  ctx.fillText('SEAL YOUR 2027 PROMISE AT', PASS_W / 2, cardY + cardH - 76);
+  const urlSize = fitTextSize(ctx, inviteHost, cardW - 100, 34, 18, '700', MONO_FONT);
+  ctx.font = `700 ${urlSize}px ${MONO_FONT}`;
+  ctx.fillText(inviteHost, PASS_W / 2, cardY + cardH - 32);
+
+  ctx.restore();
+  return canvas.toDataURL('image/png', 1.0);
+}
+

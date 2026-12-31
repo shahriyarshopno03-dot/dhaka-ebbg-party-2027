@@ -13,19 +13,32 @@ import {
   Sparkles,
   Link2,
   Lock,
+  Gift,
+  Hourglass,
 } from 'lucide-react';
-import type { FortuneResult, GuestEntry, PassFormat, PlateConfig } from '@/lib/types';
+import type {
+  FortuneResult,
+  GiftTreatData,
+  GuestEntry,
+  PassFormat,
+  PlateConfig,
+  TimeCapsuleData,
+} from '@/lib/types';
 import {
   renderAiubVipPassPng,
   renderFortuneCardPng,
+  renderGiftCardPng,
   renderPlateCardPng,
   renderStandardPassPng,
+  renderTimeCapsulePng,
 } from '@/lib/pass-canvas';
 
 export type PassModalTarget =
   | { kind: 'guest'; guest: GuestEntry }
   | { kind: 'plate'; plate: PlateConfig; guestName: string }
-  | { kind: 'fortune'; fortune: FortuneResult; guestName: string };
+  | { kind: 'fortune'; fortune: FortuneResult; guestName: string }
+  | { kind: 'gift'; gift: GiftTreatData; giftUrl: string }
+  | { kind: 'capsule'; capsule: TimeCapsuleData };
 
 interface PassModalProps {
   target: PassModalTarget | null;
@@ -50,7 +63,9 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
   const personalInviteUrl =
     target?.kind === 'guest' && target.guest.name.trim()
       ? `${inviteUrl.replace(/\/$/, '')}/?invitedBy=${encodeURIComponent(target.guest.name.trim())}`
-      : inviteUrl;
+      : target?.kind === 'gift'
+        ? target.giftUrl
+        : inviteUrl;
 
   useEffect(() => {
     if (!target) {
@@ -81,8 +96,12 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
               : await renderStandardPassPng(target.guest, hostLabel, personalInviteUrl, format);
         } else if (target.kind === 'plate') {
           dataUrl = await renderPlateCardPng(target.plate, target.guestName, hostLabel);
-        } else {
+        } else if (target.kind === 'fortune') {
           dataUrl = await renderFortuneCardPng(target.fortune, target.guestName, hostLabel);
+        } else if (target.kind === 'gift') {
+          dataUrl = await renderGiftCardPng(target.gift, hostLabel, target.giftUrl);
+        } else {
+          dataUrl = await renderTimeCapsulePng(target.capsule, hostLabel);
         }
         if (!cancelled) setPngUrl(dataUrl);
       } catch {
@@ -106,7 +125,11 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
       ? 'Dhaka-EBBQ-2027-Plate-Receipt.png'
       : target.kind === 'fortune'
         ? 'Dhaka-EBBQ-2027-Fortune.png'
-        : `${target.guest.passCode}-${format === 'story' ? 'IG-Story' : 'Pass'}.png`;
+        : target.kind === 'gift'
+          ? `BBQ-Treat-For-${target.gift.to.replace(/\s+/g, '-')}.png`
+          : target.kind === 'capsule'
+            ? 'Dhaka-EBBQ-2027-Time-Capsule.png'
+            : `${target.guest.passCode}-${format === 'story' ? 'IG-Story' : 'Pass'}.png`;
 
   const handleDownload = () => {
     if (!pngUrl) return;
@@ -124,9 +147,13 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
         ? `My 31st Night BBQ Chicken & Paratha plate is served hot! Build yours free at ${personalInviteUrl}`
         : target.kind === 'fortune'
           ? `My 2027 Dhaka E-BBQ Fortune: "${target.fortune.title}" (${target.fortune.luckScore}% Luck)! Crack yours: ${personalInviteUrl}`
-          : isVip
-            ? `Just unlocked my exclusive ${target.guest.passCode} AIUB VIP Pass for Dhaka E-BBQ Party 2027! Scan my QR or join: ${personalInviteUrl}`
-            : `I joined Dhaka E-BBQ Party 2027 (#${target.guest.passCode})! Claim your official rooftop pass: ${personalInviteUrl}`;
+          : target.kind === 'gift'
+            ? `🎁 ${target.gift.from} sent you a ${target.gift.itemEmoji} ${target.gift.itemLabel} for 31st Night! Tap to unwrap: ${personalInviteUrl}`
+            : target.kind === 'capsule'
+              ? `Just sealed my 2027 Time Capsule at Dhaka E-BBQ Party! Seal yours before midnight: ${personalInviteUrl}`
+              : isVip
+                ? `Just unlocked my exclusive ${target.guest.passCode} AIUB VIP Pass for Dhaka E-BBQ Party 2027! Scan my QR or join: ${personalInviteUrl}`
+                : `I joined Dhaka E-BBQ Party 2027 (#${target.guest.passCode})! Claim your official rooftop pass: ${personalInviteUrl}`;
 
     try {
       if (navigator.share) {
@@ -183,6 +210,10 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
               <Utensils className="h-5 w-5 text-ember" />
             ) : target.kind === 'fortune' ? (
               <Sparkles className="h-5 w-5 text-gold" />
+            ) : target.kind === 'gift' ? (
+              <Gift className="h-5 w-5 text-gold" />
+            ) : target.kind === 'capsule' ? (
+              <Hourglass className="h-5 w-5 text-gold" />
             ) : isVip ? (
               <Crown className="h-5 w-5 text-gold" />
             ) : (
@@ -190,16 +221,22 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
             )}
             <h3
               className={`font-display text-2xl font-black uppercase tracking-wide ${
-                isVip ? 'text-gold-light' : 'text-cream'
+                isVip || target.kind === 'gift' || target.kind === 'capsule'
+                  ? 'text-gold-light'
+                  : 'text-cream'
               }`}
             >
               {target.kind === 'plate'
                 ? 'Your BBQ Plate Card'
                 : target.kind === 'fortune'
                   ? '2027 Fortune Story Card'
-                  : isVip
-                    ? 'AIUB VIP Pass'
-                    : 'Your Official Pass'}
+                  : target.kind === 'gift'
+                    ? 'Virtual BBQ Treat Card'
+                    : target.kind === 'capsule'
+                      ? '2027 Time Capsule Seal'
+                      : isVip
+                        ? 'AIUB VIP Pass'
+                        : 'Your Official Pass'}
             </h3>
           </div>
           <button

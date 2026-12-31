@@ -41,38 +41,55 @@ export function HeroSection({
 
   const isLockedVip = lockedPass?.tier === 'aiub-vip';
 
+  const fairyBulbs = Array.from({ length: 17 }, (_, i) => {
+    const t = i / 16;
+    const x = 40 + t * 1360;
+    const y = 12 + Math.sin(t * Math.PI) * 34;
+    const colors = ['#FFE184', '#FF9447', '#FFF4CE', '#FFCA62'];
+    return { x, y, color: colors[i % colors.length], delay: (i % 6) * 0.45 };
+  });
+
   return (
     <section
       id="top"
-      className="relative overflow-hidden border-b border-white/[0.08] bg-night"
+      className="relative overflow-hidden border-b border-white/[0.12]"
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-24 right-0 h-[480px] w-[520px] rounded-full bg-ember/[0.12] blur-[140px]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-0 left-1/4 h-[260px] w-[420px] rounded-full bg-gold/[0.07] blur-[120px]"
-      />
+      {/* Draped Dhaka Rooftop Fairy Lights (টুনি লাইট) */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-0 h-14 overflow-hidden">
+        <svg viewBox="0 0 1440 60" preserveAspectRatio="none" className="h-full w-full">
+          <path
+            d="M0 10 Q720 68 1440 10"
+            fill="none"
+            stroke="rgba(255,224,156,0.34)"
+            strokeWidth="1.6"
+          />
+          {fairyBulbs.map((b, i) => (
+            <g key={i} className="animate-bulb-glow" style={{ animationDuration: `${2.2 + (i % 3) * 0.6}s`, animationDelay: `${b.delay}s` }}>
+              <circle cx={b.x} cy={b.y + 4} r="10" fill={b.color} fillOpacity="0.22" />
+              <circle cx={b.x} cy={b.y + 4} r="3.8" fill={b.color} />
+            </g>
+          ))}
+        </svg>
+      </div>
 
-      <div className="relative mx-auto max-w-[1220px] px-4 pb-8 pt-6 sm:px-6 lg:pb-14 lg:pt-12">
+      <div className="relative z-10 mx-auto max-w-[1260px] px-4 pb-8 pt-9 sm:px-6 lg:pb-14 lg:pt-14">
         <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10">
           {/* Left Editorial Column */}
           <div className="flex flex-col items-center text-center lg:col-span-5 lg:items-start lg:text-left">
-            <div className="mb-3 inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.16em] text-gold">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-gold/30 bg-black/25 px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-gold backdrop-blur-md">
               <CalendarDays className="h-3.5 w-3.5 text-ember" />
               <span>31 Dec 2026 • New Year&apos;s Eve</span>
             </div>
 
             <h1 className="relative -rotate-2 -skew-x-6 select-none font-display font-black uppercase leading-[0.84] tracking-[-0.02em]">
-              <span className="title-shadow-cream block text-[3.4rem] text-cream sm:text-[5rem] lg:text-[5.8rem]">
+              <span className="title-shadow-cream block text-[3.45rem] text-cream sm:text-[5rem] lg:text-[5.9rem]">
                 E-BBQ
               </span>
               <span className="mt-0.5 flex items-baseline justify-center gap-2.5 lg:justify-start">
-                <span className="title-shadow-ember text-[3.4rem] text-ember sm:text-[5rem] lg:text-[5.8rem]">
+                <span className="title-shadow-ember text-[3.45rem] text-ember sm:text-[5rem] lg:text-[5.9rem]">
                   PARTY
                 </span>
-                <span className="relative inline-block -rotate-6 font-fun text-[1.95rem] leading-none text-gold sm:text-[2.7rem] lg:text-[3rem]">
+                <span className="relative inline-block -rotate-6 font-fun text-[2rem] leading-none text-gold sm:text-[2.7rem] lg:text-[3.05rem]">
                   2027
                   <svg
                     aria-hidden="true"
@@ -93,18 +110,22 @@ export function HeroSection({
 
             {/* Mobile Hero Artwork */}
             <div className="relative mt-4 w-full max-w-[440px] lg:hidden">
-              <div className="hero-art-mask overflow-hidden rounded-3xl">
+              <div className="hero-art-frame">
                 <img
                   src="/images/hero-chef.png"
                   alt="Dhaka Rooftop BBQ Chef grilling chicken under fairy lights and 2027 fireworks"
                   className="aspect-[16/10] w-full object-cover"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent"
                 />
               </div>
               <div className="relative z-20 -mt-5 flex justify-center">
                 <button
                   type="button"
                   onClick={onStartFireworksShow}
-                  className="inline-flex items-center gap-2 rounded-full border border-gold/45 bg-[#0C1122]/92 px-4 py-2 text-xs font-bold text-cream shadow-xl backdrop-blur-md transition hover:border-gold"
+                  className="inline-flex items-center gap-2 rounded-full border border-gold/55 bg-[#0C1329]/90 px-4 py-2 text-xs font-bold text-cream shadow-xl backdrop-blur-md transition hover:border-gold"
                 >
                   <Sparkles className="h-3.5 w-3.5 text-gold" />
                   Preview Fireworks
@@ -243,19 +264,23 @@ export function HeroSection({
 
           {/* Right Desktop Mascot Canvas */}
           <div className="relative hidden lg:col-span-7 lg:flex lg:flex-col lg:items-center">
-            <div className="hero-art-mask w-full overflow-hidden rounded-[28px]">
+            <div className="hero-art-frame w-full">
               <img
                 src="/images/hero-chef.png"
                 alt="Dhaka Rooftop BBQ Chef grilling chicken under fairy lights and 2027 fireworks"
                 className="aspect-[16/10] w-full object-cover"
               />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent"
+              />
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={onStartFireworksShow}
-                className="inline-flex items-center gap-2 rounded-full border border-gold/45 bg-charcoal/90 px-4 py-2 text-xs font-bold text-cream shadow-lg transition hover:border-gold hover:bg-elevated"
+                className="inline-flex items-center gap-2 rounded-full border border-gold/50 bg-black/40 px-4 py-2 text-xs font-bold text-cream shadow-lg backdrop-blur-md transition hover:border-gold hover:bg-black/55"
               >
                 <Sparkles className="h-3.5 w-3.5 text-gold" />
                 Preview Fireworks
@@ -266,7 +291,7 @@ export function HeroSection({
               <button
                 type="button"
                 onClick={onStartFireworksShow}
-                className="rounded-full border border-white/15 bg-night/80 px-3.5 py-2 text-xs font-bold text-gold-light transition hover:border-gold/50"
+                className="rounded-full border border-white/20 bg-black/35 px-3.5 py-2 text-xs font-bold text-gold-light backdrop-blur-md transition hover:border-gold/55"
               >
                 Spell Name in Sky 🎆
               </button>

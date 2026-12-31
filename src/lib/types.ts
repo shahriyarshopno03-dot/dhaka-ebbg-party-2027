@@ -29,7 +29,166 @@ export type ReactionKey = 'fire' | 'chicken' | 'boom' | 'vibe' | 'drinks';
 
 export type ReactionCounts = Record<ReactionKey, number>;
 
-export type DjMood = 'lofi' | 'sizzle' | 'party';
+export type DjMood = 'festive' | 'lofi' | 'dhol' | 'sizzle';
+
+export type RooftopThemeId = 'twilight' | 'aiub-gold' | 'hatirjheel-neon' | 'charcoal-bonfire';
+
+export interface RooftopThemeMeta {
+  id: RooftopThemeId;
+  name: string;
+  banglaLabel: string;
+  swatch: string;
+}
+
+export const ROOFTOP_THEMES: RooftopThemeMeta[] = [
+  {
+    id: 'twilight',
+    name: 'Dhaka Twilight',
+    banglaLabel: 'ঢাকা সন্ধ্যা',
+    swatch: 'linear-gradient(135deg, #2B4C9E 0%, #FF692D 65%, #FFCA62 100%)',
+  },
+  {
+    id: 'aiub-gold',
+    name: 'AIUB Royal Gold',
+    banglaLabel: 'রয়্যাল গোল্ড',
+    swatch: 'linear-gradient(135deg, #261C12 0%, #D4A24C 55%, #FFF0B5 100%)',
+  },
+  {
+    id: 'hatirjheel-neon',
+    name: 'Hatirjheel Neon',
+    banglaLabel: 'হাতিরঝিল নিয়ন',
+    swatch: 'linear-gradient(135deg, #0E7490 0%, #22D3EE 45%, #FB7185 100%)',
+  },
+  {
+    id: 'charcoal-bonfire',
+    name: 'Charcoal Bonfire',
+    banglaLabel: 'কয়লা ফায়ার',
+    swatch: 'linear-gradient(135deg, #4C1D1B 0%, #DC2626 52%, #FFB347 100%)',
+  },
+];
+
+export interface PollOption {
+  id: string;
+  label: string;
+  emoji: string;
+}
+
+export interface PollQuestion {
+  id: string;
+  shortLabel: string;
+  question: string;
+  banglaSub: string;
+  options: PollOption[];
+}
+
+export const POLL_QUESTIONS: PollQuestion[] = [
+  {
+    id: 'feast',
+    shortLabel: 'Feast',
+    question: 'Best 31st Night Dhaka Feast?',
+    banglaSub: '৩১স্ট নাইটের সেরা খাবার কোনটা?',
+    options: [
+      { id: 'bbq', label: 'BBQ Chicken + Paratha', emoji: '🍗' },
+      { id: 'kacchi', label: 'Old Dhaka Kacchi', emoji: '🍚' },
+      { id: 'tehari', label: 'Beef Tehari', emoji: '🥘' },
+      { id: 'cha', label: 'Chhad-e Cha + Singara', emoji: '☕' },
+    ],
+  },
+  {
+    id: 'chanda',
+    shortLabel: 'Chanda',
+    question: "Who always says 'bKash server down' for Chanda?",
+    banglaSub: 'চাঁদা দেওয়ার সময় কে গায়েব হয়?',
+    options: [
+      { id: 'rich', label: 'The Rich Friend', emoji: '🤑' },
+      { id: 'cr', label: 'Class Rep (CR)', emoji: '🎓' },
+      { id: 'me', label: 'Me Honestly', emoji: '😂' },
+      { id: 'group', label: 'Whole Messenger Group', emoji: '💀' },
+    ],
+  },
+  {
+    id: 'spot',
+    shortLabel: 'Spot',
+    question: "Ultimate Tonight's 31st Night Spot?",
+    banglaSub: 'আজকে রাতের বেস্ট আড্ডার স্পট?',
+    options: [
+      { id: 'aiub', label: 'AIUB Kuratoli Squad', emoji: '👑' },
+      { id: 'rooftop', label: 'Dhanmondi / Uttara Chhad', emoji: '🏙️' },
+      { id: 'hatirjheel', label: 'Hatirjheel Night Cruise', emoji: '🌉' },
+      { id: 'blanket', label: 'Blanket + E-BBQ Online', emoji: '🛋️' },
+    ],
+  },
+];
+
+export interface PollsResponse {
+  votes: Record<string, Record<string, number>>;
+  myVotes: Record<string, string>;
+  totalVotes: Record<string, number>;
+}
+
+export type GiftTreatItemId = 'leg' | 'wings' | 'paratha' | 'drink' | 'royal';
+
+export interface GiftTreatItemMeta {
+  id: GiftTreatItemId;
+  label: string;
+  banglaLabel: string;
+  emoji: string;
+  tagline: string;
+}
+
+export const GIFT_TREAT_ITEMS: GiftTreatItemMeta[] = [
+  {
+    id: 'leg',
+    label: 'Full BBQ Leg Quarter',
+    banglaLabel: 'ফুল বারবিকিউ লেগ',
+    emoji: '🍗',
+    tagline: 'Charcoal-smoked & glazed fresh off the koyla',
+  },
+  {
+    id: 'wings',
+    label: 'Naga Spicy Wings',
+    banglaLabel: 'নাগা স্পাইসি উইংস',
+    emoji: '🌶️',
+    tagline: 'Extra Dhaka heat — keep cold water ready',
+  },
+  {
+    id: 'paratha',
+    label: '2× Hot Paratha + Chutney',
+    banglaLabel: 'গরম পরোটা + চাটনি',
+    emoji: '🫓',
+    tagline: 'Flaky layers straight off the rooftop tawa',
+  },
+  {
+    id: 'drink',
+    label: 'Chilled Mojo / Cola',
+    banglaLabel: 'ঠান্ডা কোল্ড ড্রিংক',
+    emoji: '🥤',
+    tagline: 'Ice-cold refresher to survive midnight spice',
+  },
+  {
+    id: 'royal',
+    label: 'AIUB VIP Feast Box',
+    banglaLabel: 'ভিআইপি ফিস্ট বক্স',
+    emoji: '👑',
+    tagline: 'Leg quarter, 2× paratha, naga glaze & drink',
+  },
+];
+
+export interface GiftTreatData {
+  from: string;
+  to: string;
+  itemId: GiftTreatItemId;
+  itemLabel: string;
+  itemEmoji: string;
+  note: string;
+}
+
+export interface TimeCapsuleData {
+  name: string;
+  category: 'academic' | 'career' | 'trips' | 'glowup';
+  pledge: string;
+  sealedAt: string;
+}
 
 export interface FortuneResult {
   id: string;
@@ -110,3 +269,9 @@ export const DEFAULT_REACTIONS: ReactionCounts = {
 };
 
 export const DEFAULT_BATASH_COUNT = 1248;
+
+export const DEFAULT_POLL_VOTES: Record<string, Record<string, number>> = {
+  feast: { bbq: 84, kacchi: 46, tehari: 29, cha: 31 },
+  chanda: { rich: 52, cr: 34, me: 28, group: 67 },
+  spot: { aiub: 63, rooftop: 54, hatirjheel: 31, blanket: 42 },
+};

@@ -1,7 +1,8 @@
 import type { DjMood } from './types';
 
-// Pure Web Audio API 3-Mood Rooftop DJ Engine — zero external audio deps, 100% mute-safe
+export type SoundboardSfxKey = 'dhol' | 'airhorn' | 'boom' | 'sizzle' | 'cheers' | 'bell';
 
+// Pure Web Audio API 4-Mood Rooftop DJ Engine with rich melodic synthesis & autoplay recovery
 class RooftopAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -10,7 +11,8 @@ class RooftopAudioEngine {
   private loopTimer: number | null = null;
   private stepIndex = 0;
   private playing = false;
-  private mood: DjMood = 'lofi';
+  private mood: DjMood = 'festive';
+  private volume = 0.62;
   private heatRatio = 0.55;
 
   private ensureContext(): AudioContext | null {
@@ -23,12 +25,9 @@ class RooftopAudioEngine {
         if (!AudioCtx) return null;
         this.ctx = new AudioCtx();
       }
-      if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
-      }
       if (!this.masterGain && this.ctx) {
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = 0.36;
+        this.masterGain.gain.value = this.volume;
         this.masterGain.connect(this.ctx.destination);
       }
       return this.ctx;
@@ -38,7 +37,39 @@ class RooftopAudioEngine {
   }
 
   public getState() {
-    return { playing: this.playing, mood: this.mood };
+    return { playing: this.playing, mood: this.mood, volume: this.volume };
+  }
+
+  public getVolume() {
+    return this.volume;
+  }
+
+  public setVolume(nextVol: number) {
+    this.volume = Math.max(0.05, Math.min(1, nextVol));
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.04);
+    }
+    return this.volume;
+  }
+
+  public async tryAutoStart(): Promise<'playing' | 'needs-gesture'> {
+    const ctx = this.ensureContext();
+    if (!ctx) return 'needs-gesture';
+    try {
+      if (ctx.state === 'suspended') {
+        await Promise.race([
+          ctx.resume(),
+          new Promise<void>((resolve) => setTimeout(resolve, 250)),
+        ]);
+      }
+    } catch {
+      return 'needs-gesture';
+    }
+    if (ctx.state === 'running') {
+      this.setPlaying(true, this.mood);
+      return 'playing';
+    }
+    return 'needs-gesture';
   }
 
   private clearLoops() {
@@ -49,15 +80,187 @@ class RooftopAudioEngine {
     try {
       if (this.sizzleGain && this.ctx) {
         this.sizzleGain.gain.cancelScheduledValues(this.ctx.currentTime);
-        this.sizzleGain.gain.linearRampToValueAtTime(0.0001, this.ctx.currentTime + 0.16);
+        this.sizzleGain.gain.linearRampToValueAtTime(0.0001, this.ctx.currentTime + 0.14);
       }
       if (this.sizzleSource) {
-        this.sizzleSource.stop(this.ctx ? this.ctx.currentTime + 0.2 : 0);
+        this.sizzleSource.stop(this.ctx ? this.ctx.currentTime + 0.18 : 0);
         this.sizzleSource = null;
       }
     } catch {
       // ignore
     }
+  }
+
+  // Catchy upbeat Dhaka Festive Rooftop Beat (116 BPM) with chord pads, octave bass & marimba lead
+  private playFestiveStep() {
+    const ctx = this.ctx;
+    const bus = this.masterGain;
+    if (!ctx || !bus || !this.playing || this.mood !== 'festive') return;
+
+    const now = ctx.currentTime;
+    const step = this.stepIndex % 16;
+    const bar = Math.floor(step / 4);
+
+    // Punchy warm 4-on-the-floor kick on beats 0, 4, 8, 12
+    if (step % 4 === 0) {
+      this.playToneDrop(158, 44, 0.22, 0.42, 'sine', bus);
+    }
+
+    // Crisp party clap/snare on 4 & 12
+    if (step === 4 || step === 12) {
+      this.playNoiseBurstToBus(2100, 1.1, 0.12, 0.19, bus);
+      this.playToneDrop(240, 110, 0.08, 0.12, 'triangle', bus);
+    }
+
+    // Sparkly offbeat shaker/hi-hat
+    if (step % 2 === 1) {
+      this.playNoiseBurstToBus(7600, 1.6, 0.05, 0.075, bus);
+    }
+
+    // Bouncy upbeat synth bass (Am - F - C - G festive progression)
+    const bassRoots = [110, 87.31, 130.81, 98];
+    if (step % 2 === 0) {
+      const root = bassRoots[bar];
+      const freq = step % 4 === 2 ? root * 2 : root;
+      try {
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, now);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(520, now);
+        filter.frequency.exponentialRampToValueAtTime(190, now + 0.18);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.18, now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
+        osc.connect(filter);
+        filter.connect(g);
+        g.connect(bus);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      } catch {
+        // ignore
+      }
+    }
+
+    // Lush warm chord shimmer on start of each bar
+    const chords: number[][] = [
+      [220, 261.63, 329.63, 392.0],
+      [174.61, 220, 261.63, 329.63],
+      [261.63, 329.63, 392.0, 493.88],
+      [196, 246.94, 293.66, 392.0],
+    ];
+    if (step % 4 === 0) {
+      chords[bar].forEach((freq, i) => {
+        try {
+          const osc = ctx.createOscillator();
+          const f = ctx.createBiquadFilter();
+          const g = ctx.createGain();
+          osc.type = i % 2 === 0 ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          f.type = 'lowpass';
+          f.frequency.setValueAtTime(1400, now);
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(0.085, now + 0.03);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.92);
+          osc.connect(f);
+          f.connect(g);
+          g.connect(bus);
+          osc.start(now);
+          osc.stop(now + 0.96);
+        } catch {
+          // ignore
+        }
+      });
+    }
+
+    // Catchy bright festive marimba melody hook
+    const melody: (number | null)[] = [
+      523.25, null, 659.25, 587.33,
+      523.25, null, 440.0, null,
+      523.25, 659.25, 783.99, null,
+      659.25, 587.33, 523.25, null,
+    ];
+    const note = melody[step];
+    if (note) {
+      try {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(note, now);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.14, now + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+        osc.connect(g);
+        g.connect(bus);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      } catch {
+        // ignore
+      }
+    }
+
+    this.stepIndex += 1;
+  }
+
+  // Energetic Desi Dhol Groove (124 BPM) with low-head/high-head pitched dhol & brassy celebratory hits
+  private playDholStep() {
+    const ctx = this.ctx;
+    const bus = this.masterGain;
+    if (!ctx || !bus || !this.playing || this.mood !== 'dhol') return;
+
+    const now = ctx.currentTime;
+    const step = this.stepIndex % 8;
+
+    // Deep dhol bass ("dha") on 0, 3, 6
+    if (step === 0 || step === 3 || step === 6) {
+      this.playToneDrop(step === 0 ? 148 : 132, 54, 0.21, 0.44, 'sine', bus);
+      this.playNoiseBurstToBus(1200, 0.9, 0.08, 0.14, bus);
+    }
+    // High dhol rim/tasha ("na"/"ta") on 2, 4, 5, 7
+    if (step === 2 || step === 4 || step === 5 || step === 7) {
+      this.playToneDrop(370, 260, 0.09, 0.2, 'triangle', bus);
+      this.playNoiseBurstToBus(4600, 1.5, 0.055, 0.13, bus);
+    }
+    // Ghungroo / festive ankle-bell pulse
+    if (step % 2 === 1) {
+      this.playNoiseBurstToBus(8800, 2.2, 0.045, 0.06, bus);
+    }
+
+    // Celebratory Desi pentatonic flute/brass stab every bar
+    if (step === 0 || step === 4) {
+      const bar = Math.floor(this.stepIndex / 8) % 4;
+      const phrase = [
+        [293.66, 369.99, 440],
+        [329.63, 440, 493.88],
+        [369.99, 440, 587.33],
+        [329.63, 392.0, 493.88],
+      ][bar];
+      phrase.forEach((freq) => {
+        try {
+          const osc = ctx.createOscillator();
+          const f = ctx.createBiquadFilter();
+          const g = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now);
+          f.type = 'lowpass';
+          f.frequency.setValueAtTime(1600, now);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.075, now + 0.025);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
+          osc.connect(f);
+          f.connect(g);
+          g.connect(bus);
+          osc.start(now);
+          osc.stop(now + 0.36);
+        } catch {
+          // ignore
+        }
+      });
+    }
+
+    this.stepIndex += 1;
   }
 
   private playLofiStep() {
@@ -83,15 +286,15 @@ class RooftopAudioEngine {
         osc.type = i % 2 === 0 ? 'triangle' : 'sine';
         osc.frequency.setValueAtTime(freq, now + i * 0.055);
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(920, now);
+        filter.frequency.setValueAtTime(1020, now);
         g.gain.setValueAtTime(0.0001, now + i * 0.055);
-        g.gain.linearRampToValueAtTime(0.085, now + i * 0.055 + 0.08);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 2.1);
+        g.gain.linearRampToValueAtTime(0.11, now + i * 0.055 + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 2.0);
         osc.connect(filter);
         filter.connect(g);
         g.connect(bus);
         osc.start(now + i * 0.055);
-        osc.stop(now + 2.2);
+        osc.stop(now + 2.1);
       } catch {
         // ignore
       }
@@ -103,7 +306,7 @@ class RooftopAudioEngine {
       bass.type = 'sine';
       bass.frequency.setValueAtTime(bassNotes[idx], now);
       bg.gain.setValueAtTime(0.001, now);
-      bg.gain.linearRampToValueAtTime(0.2, now + 0.05);
+      bg.gain.linearRampToValueAtTime(0.24, now + 0.05);
       bg.gain.exponentialRampToValueAtTime(0.001, now + 1.65);
       bass.connect(bg);
       bg.connect(bus);
@@ -118,94 +321,16 @@ class RooftopAudioEngine {
       const bell = ctx.createOscillator();
       const blg = ctx.createGain();
       bell.type = 'sine';
-      bell.frequency.setValueAtTime(bellNotes[this.stepIndex % bellNotes.length], now + 0.6);
-      blg.gain.setValueAtTime(0.0001, now + 0.6);
-      blg.gain.linearRampToValueAtTime(0.045, now + 0.64);
-      blg.gain.exponentialRampToValueAtTime(0.0001, now + 1.55);
+      bell.frequency.setValueAtTime(bellNotes[this.stepIndex % bellNotes.length], now + 0.55);
+      blg.gain.setValueAtTime(0.0001, now + 0.55);
+      blg.gain.linearRampToValueAtTime(0.085, now + 0.6);
+      blg.gain.exponentialRampToValueAtTime(0.0001, now + 1.5);
       bell.connect(blg);
       blg.connect(bus);
-      bell.start(now + 0.6);
-      bell.stop(now + 1.65);
+      bell.start(now + 0.55);
+      bell.stop(now + 1.6);
     } catch {
       // ignore
-    }
-
-    this.stepIndex += 1;
-  }
-
-  private playPartyStep() {
-    const ctx = this.ctx;
-    const bus = this.masterGain;
-    if (!ctx || !bus || !this.playing || this.mood !== 'party') return;
-
-    const now = ctx.currentTime;
-    const beat = this.stepIndex % 8;
-
-    // Warm dhol-kick on beats 0, 2, 4, 6
-    if (beat % 2 === 0) {
-      try {
-        const kick = ctx.createOscillator();
-        const kg = ctx.createGain();
-        kick.frequency.setValueAtTime(beat === 0 ? 155 : 138, now);
-        kick.frequency.exponentialRampToValueAtTime(44, now + 0.16);
-        kg.gain.setValueAtTime(0.32, now);
-        kg.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-        kick.connect(kg);
-        kg.connect(bus);
-        kick.start(now);
-        kick.stop(now + 0.24);
-      } catch {
-        // ignore
-      }
-    }
-
-    // Crisp offbeat hi-hat tick
-    if (beat % 2 === 1) {
-      this.playNoiseBurst(7400, 1.5, 0.055, 0.06);
-    }
-
-    // Groovy rooftop synth bassline
-    const bassSeq = [110, 110, 130.81, 146.83, 164.81, 146.83, 130.81, 98];
-    try {
-      const b = ctx.createOscillator();
-      const bf = ctx.createBiquadFilter();
-      const bg = ctx.createGain();
-      b.type = 'sawtooth';
-      b.frequency.setValueAtTime(bassSeq[beat], now);
-      bf.type = 'lowpass';
-      bf.frequency.setValueAtTime(420, now);
-      bg.gain.setValueAtTime(0.001, now);
-      bg.gain.linearRampToValueAtTime(0.11, now + 0.02);
-      bg.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-      b.connect(bf);
-      bf.connect(bg);
-      bg.connect(bus);
-      b.start(now);
-      b.stop(now + 0.24);
-    } catch {
-      // ignore
-    }
-
-    // Festive chord stab on bar downbeat
-    if (beat === 0 || beat === 4) {
-      const stab = beat === 0 ? [329.63, 392.0, 493.88] : [293.66, 369.99, 440];
-      stab.forEach((freq) => {
-        try {
-          const osc = ctx.createOscillator();
-          const og = ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(freq, now);
-          og.gain.setValueAtTime(0.001, now);
-          og.gain.linearRampToValueAtTime(0.06, now + 0.02);
-          og.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
-          osc.connect(og);
-          og.connect(bus);
-          osc.start(now);
-          osc.stop(now + 0.36);
-        } catch {
-          // ignore
-        }
-      });
     }
 
     this.stepIndex += 1;
@@ -220,8 +345,8 @@ class RooftopAudioEngine {
       const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < bufferSize; i++) {
-        const spike = Math.random() > 0.994 ? (Math.random() * 2 - 1) * 1.65 : 0;
-        data[i] = (Math.random() * 2 - 1) * 0.24 + spike;
+        const spike = Math.random() > 0.992 ? (Math.random() * 2 - 1) * 1.8 : 0;
+        data[i] = (Math.random() * 2 - 1) * 0.28 + spike;
       }
       const source = ctx.createBufferSource();
       source.buffer = buffer;
@@ -234,7 +359,7 @@ class RooftopAudioEngine {
 
       const gain = ctx.createGain();
       gain.gain.value = 0.001;
-      gain.gain.linearRampToValueAtTime(0.18 + this.heatRatio * 0.22, ctx.currentTime + 0.3);
+      gain.gain.linearRampToValueAtTime(0.24 + this.heatRatio * 0.26, ctx.currentTime + 0.25);
 
       source.connect(bandpass);
       bandpass.connect(gain);
@@ -248,62 +373,43 @@ class RooftopAudioEngine {
     }
   }
 
-  public setPlaying(nextPlaying: boolean, nextMood?: DjMood): { playing: boolean; mood: DjMood } {
-    if (nextMood) this.mood = nextMood;
-    if (!nextPlaying) {
-      this.playing = false;
-      this.clearLoops();
-      return this.getState();
-    }
-
-    const ctx = this.ensureContext();
-    if (!ctx) {
-      this.playing = false;
-      return this.getState();
-    }
-
-    this.playing = true;
-    this.clearLoops();
-    this.stepIndex = 0;
-
-    if (this.mood === 'lofi') {
-      this.playLofiStep();
-      this.loopTimer = window.setInterval(() => this.playLofiStep(), 2200);
-    } else if (this.mood === 'sizzle') {
-      this.startSizzleBed();
-    } else {
-      this.playPartyStep();
-      this.loopTimer = window.setInterval(() => this.playPartyStep(), 255); // ~118 BPM 8th-notes
-    }
-    return this.getState();
-  }
-
-  public setMood(mood: DjMood): { playing: boolean; mood: DjMood } {
-    this.mood = mood;
-    if (this.playing) {
-      return this.setPlaying(true, mood);
-    }
-    return this.setPlaying(true, mood);
-  }
-
-  public togglePlay(): { playing: boolean; mood: DjMood } {
-    return this.setPlaying(!this.playing, this.mood);
-  }
-
-  public setHeatLevel(heatRatio: number) {
-    this.heatRatio = Math.max(0.2, Math.min(1, heatRatio));
-    if (this.playing && this.mood === 'sizzle' && this.sizzleGain && this.ctx) {
-      this.sizzleGain.gain.linearRampToValueAtTime(
-        0.16 + this.heatRatio * 0.24,
-        this.ctx.currentTime + 0.2
-      );
-    }
-  }
-
-  public playNoiseBurst(freq: number, q: number, duration: number, volume: number) {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
+  private playToneDrop(
+    startFreq: number,
+    endFreq: number,
+    duration: number,
+    vol: number,
+    type: OscillatorType,
+    destination: AudioNode
+  ) {
+    if (!this.ctx) return;
     try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(startFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration * 0.8);
+      g.gain.setValueAtTime(vol, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(g);
+      g.connect(destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    } catch {
+      // ignore
+    }
+  }
+
+  private playNoiseBurstToBus(
+    freq: number,
+    q: number,
+    duration: number,
+    volume: number,
+    destination: AudioNode
+  ) {
+    if (!this.ctx) return;
+    try {
+      const ctx = this.ctx;
       const length = Math.max(1, Math.floor(ctx.sampleRate * duration));
       const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
       const data = buffer.getChannelData(0);
@@ -320,12 +426,12 @@ class RooftopAudioEngine {
 
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.001, ctx.currentTime);
-      g.gain.linearRampToValueAtTime(volume, ctx.currentTime + 0.025);
+      g.gain.linearRampToValueAtTime(volume, ctx.currentTime + 0.018);
       g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
 
       src.connect(filter);
       filter.connect(g);
-      g.connect(ctx.destination);
+      g.connect(destination);
       src.start();
       src.stop(ctx.currentTime + duration + 0.02);
     } catch {
@@ -333,35 +439,97 @@ class RooftopAudioEngine {
     }
   }
 
+  public setPlaying(nextPlaying: boolean, nextMood?: DjMood): { playing: boolean; mood: DjMood } {
+    if (nextMood) this.mood = nextMood;
+    if (!nextPlaying) {
+      this.playing = false;
+      this.clearLoops();
+      return { playing: this.playing, mood: this.mood };
+    }
+
+    const ctx = this.ensureContext();
+    if (!ctx) {
+      this.playing = false;
+      return { playing: this.playing, mood: this.mood };
+    }
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+
+    this.playing = true;
+    this.clearLoops();
+    this.stepIndex = 0;
+
+    if (this.mood === 'festive') {
+      this.playFestiveStep();
+      this.loopTimer = window.setInterval(() => this.playFestiveStep(), 258); // ~116 BPM 16th-pair groove
+    } else if (this.mood === 'dhol') {
+      this.playDholStep();
+      this.loopTimer = window.setInterval(() => this.playDholStep(), 240); // ~125 BPM Desi dhol
+    } else if (this.mood === 'lofi') {
+      this.playLofiStep();
+      this.loopTimer = window.setInterval(() => this.playLofiStep(), 2050);
+    } else {
+      this.startSizzleBed();
+    }
+    return { playing: this.playing, mood: this.mood };
+  }
+
+  public setMood(mood: DjMood): { playing: boolean; mood: DjMood } {
+    return this.setPlaying(true, mood);
+  }
+
+  public togglePlay(): { playing: boolean; mood: DjMood } {
+    return this.setPlaying(!this.playing, this.mood);
+  }
+
+  public setHeatLevel(heatRatio: number) {
+    this.heatRatio = Math.max(0.2, Math.min(1, heatRatio));
+    if (this.playing && this.mood === 'sizzle' && this.sizzleGain && this.ctx) {
+      this.sizzleGain.gain.linearRampToValueAtTime(
+        0.2 + this.heatRatio * 0.28,
+        this.ctx.currentTime + 0.2
+      );
+    }
+  }
+
+  public playNoiseBurst(freq: number, q: number, duration: number, volume: number) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    this.playNoiseBurstToBus(freq, q, duration, volume, ctx.destination);
+  }
+
   public playFanWhoosh() {
-    this.playNoiseBurst(520, 0.8, 0.34, 0.2);
-    this.playNoiseBurst(1600, 1.4, 0.22, 0.08);
+    this.playNoiseBurst(520, 0.8, 0.34, 0.24);
+    this.playNoiseBurst(1600, 1.4, 0.22, 0.1);
   }
 
   public playFlipSizzle() {
-    this.playNoiseBurst(4200, 1.2, 0.42, 0.14);
+    this.playNoiseBurst(4200, 1.2, 0.42, 0.18);
   }
 
   public playGlazeBrush() {
-    this.playNoiseBurst(2600, 2.0, 0.26, 0.11);
-    setTimeout(() => this.playNoiseBurst(3800, 1.4, 0.22, 0.1), 90);
+    this.playNoiseBurst(2600, 2.0, 0.26, 0.14);
+    setTimeout(() => this.playNoiseBurst(3800, 1.4, 0.22, 0.12), 90);
   }
 
   public playFireworkBurst() {
-    this.playNoiseBurst(900, 0.6, 0.26, 0.09);
+    this.playNoiseBurst(900, 0.6, 0.26, 0.11);
   }
 
   public playReactionPop() {
     const ctx = this.ensureContext();
     if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
     try {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(520, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(860, ctx.currentTime + 0.09);
+      osc.frequency.setValueAtTime(540, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(900, ctx.currentTime + 0.085);
       g.gain.setValueAtTime(0.001, ctx.currentTime);
-      g.gain.linearRampToValueAtTime(0.08, ctx.currentTime + 0.015);
+      g.gain.linearRampToValueAtTime(0.11, ctx.currentTime + 0.015);
       g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14);
       osc.connect(g);
       g.connect(ctx.destination);
@@ -375,6 +543,7 @@ class RooftopAudioEngine {
   public playPassStamp() {
     const ctx = this.ensureContext();
     if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
     const notes = [523.25, 659.25, 783.99, 1046.5];
     const now = ctx.currentTime;
     notes.forEach((f, idx) => {
@@ -384,7 +553,7 @@ class RooftopAudioEngine {
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(f, now + idx * 0.07);
         g.gain.setValueAtTime(0.001, now + idx * 0.07);
-        g.gain.linearRampToValueAtTime(0.11, now + idx * 0.07 + 0.02);
+        g.gain.linearRampToValueAtTime(0.15, now + idx * 0.07 + 0.02);
         g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.07 + 0.42);
         osc.connect(g);
         g.connect(ctx.destination);
@@ -397,63 +566,65 @@ class RooftopAudioEngine {
   }
 
   public playDjPad(padIndex: number) {
+    const map: SoundboardSfxKey[] = ['dhol', 'boom', 'airhorn', 'bell'];
+    this.playSoundboardSfx(map[padIndex] || 'dhol');
+  }
+
+  public playSoundboardSfx(sfx: SoundboardSfxKey) {
     const ctx = this.ensureContext();
     if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
     const now = ctx.currentTime;
 
-    if (padIndex === 0) {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.frequency.setValueAtTime(160, now);
-      osc.frequency.exponentialRampToValueAtTime(52, now + 0.26);
-      g.gain.setValueAtTime(0.32, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
-      osc.connect(g);
-      g.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.36);
-    } else if (padIndex === 1) {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sawtooth';
-      const f = ctx.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.setValueAtTime(600, now);
-      f.frequency.exponentialRampToValueAtTime(80, now + 0.7);
-      osc.frequency.setValueAtTime(110, now);
-      osc.frequency.exponentialRampToValueAtTime(36, now + 0.75);
-      g.gain.setValueAtTime(0.22, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
-      osc.connect(f);
-      f.connect(g);
-      g.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.82);
-    } else if (padIndex === 2) {
+    if (sfx === 'dhol') {
+      this.playToneDrop(165, 52, 0.28, 0.44, 'sine', ctx.destination);
+      setTimeout(() => this.playToneDrop(380, 220, 0.14, 0.22, 'triangle', ctx.destination), 110);
+      setTimeout(() => this.playToneDrop(158, 48, 0.26, 0.36, 'sine', ctx.destination), 210);
+    } else if (sfx === 'airhorn') {
       [440, 554.37, 659.25].forEach((freq) => {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(freq, now);
-        g.gain.setValueAtTime(0.075, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+        g.gain.setValueAtTime(0.11, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
         osc.connect(g);
         g.connect(ctx.destination);
         osc.start(now);
-        osc.stop(now + 0.38);
+        osc.stop(now + 0.44);
+      });
+    } else if (sfx === 'boom') {
+      this.playToneDrop(130, 34, 0.65, 0.38, 'sine', ctx.destination);
+      this.playNoiseBurstToBus(920, 0.6, 0.52, 0.22, ctx.destination);
+    } else if (sfx === 'sizzle') {
+      this.playNoiseBurstToBus(4100, 1.1, 0.58, 0.24, ctx.destination);
+    } else if (sfx === 'cheers') {
+      [1480, 2217, 2960].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.045);
+        g.gain.setValueAtTime(0.001, now + i * 0.045);
+        g.gain.linearRampToValueAtTime(0.11, now + i * 0.045 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.045 + 0.52);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now + i * 0.045);
+        osc.stop(now + i * 0.045 + 0.55);
       });
     } else {
+      // Midnight 2027 Bell shimmer
       [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, now + i * 0.05);
-        g.gain.setValueAtTime(0.085, now + i * 0.05);
-        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.45);
+        osc.frequency.setValueAtTime(freq, now + i * 0.055);
+        g.gain.setValueAtTime(0.12, now + i * 0.055);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.62);
         osc.connect(g);
         g.connect(ctx.destination);
-        osc.start(now + i * 0.05);
-        osc.stop(now + i * 0.05 + 0.48);
+        osc.start(now + i * 0.055);
+        osc.stop(now + i * 0.055 + 0.65);
       });
     }
   }

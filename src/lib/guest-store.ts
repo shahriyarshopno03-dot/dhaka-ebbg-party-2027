@@ -8,7 +8,13 @@ import type {
   ReactionCounts,
   ReactionKey,
 } from './types';
-import { DEFAULT_BATASH_COUNT, DEFAULT_REACTIONS, PARTY_ROLES } from './types';
+import {
+  DEFAULT_BATASH_COUNT,
+  DEFAULT_POLL_VOTES,
+  DEFAULT_REACTIONS,
+  PARTY_ROLES,
+  POLL_QUESTIONS,
+} from './types';
 import {
   INITIAL_STANDARD_TOTAL,
   INITIAL_VIP_TOTAL,
@@ -24,6 +30,8 @@ interface PersistedState {
   reactions: ReactionCounts;
   batashCount: number;
   devicePassMap: Record<string, string>;
+  pollVotes: Record<string, Record<string, number>>;
+  pollDeviceVotes: Record<string, Record<string, string>>;
 }
 
 const LOCAL_FILE = '/tmp/dhaka-ebbg-2027-state.json';
@@ -32,6 +40,14 @@ const VALID_ROLES = new Set<string>(PARTY_ROLES.map((r) => r.id));
 const VALID_REACTIONS = new Set<ReactionKey>(['fire', 'chicken', 'boom', 'vibe', 'drinks']);
 
 let memoryCache: PersistedState | null = null;
+
+function cloneDefaultPollVotes(): Record<string, Record<string, number>> {
+  const out: Record<string, Record<string, number>> = {};
+  for (const [pid, opts] of Object.entries(DEFAULT_POLL_VOTES)) {
+    out[pid] = { ...opts };
+  }
+  return out;
+}
 
 function defaultState(): PersistedState {
   return {
@@ -42,6 +58,8 @@ function defaultState(): PersistedState {
     reactions: { ...DEFAULT_REACTIONS },
     batashCount: DEFAULT_BATASH_COUNT,
     devicePassMap: {},
+    pollVotes: cloneDefaultPollVotes(),
+    pollDeviceVotes: {},
   };
 }
 
@@ -66,6 +84,20 @@ function formatStandardCode(num: number): string {
 
 function normalizeState(parsed: Partial<PersistedState>): PersistedState {
   const fallback = defaultState();
+  const normalizedPollVotes = cloneDefaultPollVotes();
+  if (parsed.pollVotes && typeof parsed.pollVotes === 'object') {
+    for (const q of POLL_QUESTIONS) {
+      const existing = parsed.pollVotes[q.id];
+      if (existing && typeof existing === 'object') {
+        normalizedPollVotes[q.id] = { ...normalizedPollVotes[q.id] };
+        for (const opt of q.options) {
+          if (typeof existing[opt.id] === 'number' && Number.isFinite(existing[opt.id])) {
+            normalizedPollVotes[q.id][opt.id] = existing[opt.id];
+          }
+        }
+      }
+    }
+  }
   return {
     guests: Array.isArray(parsed.guests) ? parsed.guests : fallback.guests,
     vipCount: typeof parsed.vipCount === 'number' ? parsed.vipCount : fallback.vipCount,
@@ -80,6 +112,11 @@ function normalizeState(parsed: Partial<PersistedState>): PersistedState {
     devicePassMap:
       parsed.devicePassMap && typeof parsed.devicePassMap === 'object'
         ? parsed.devicePassMap
+        : {},
+    pollVotes: normalizedPollVotes,
+    pollDeviceVotes:
+      parsed.pollDeviceVotes && typeof parsed.pollDeviceVotes === 'object'
+        ? parsed.pollDeviceVotes
         : {},
   };
 }
@@ -321,3 +358,71 @@ export async function incrementReaction(key: string): Promise<{
   await writeState(state);
   return { reactions: { ...state.reactions }, batashCount: state.batashCount };
 }
+
+function buildPollTotals(votes: Record<string, Record<string, number>>): Record<string, number> {
+  const totals: Record<string, number> = {};
+  for (const q of POLL_QUESTIONS) {
+    const map = votes[q.id] || {};
+    totals[q.id] = q.options.reduce((sum, opt) => sum + (map[opt.id] || 0), 0);
+  }
+  return totals;
+}
+
+export async function getPollsPayload(deviceId?: string | null) {
+  const state = await readState();
+  const cleanDeviceId = (deviceId || '').trim().slice(0, 80);
+  const myVotes: Record<string, string> = {};
+  if (cleanDeviceId && state.pollDeviceVotes[cleanDeviceId]) {
+    Object.assign(myVotes, state.pollDeviceVotes[cleanDeviceId]);
+  }
+  return {
+    votes: state.pollVotes,
+    myVotes,
+    totalVotes: buildPollTotals(state.pollVotes),
+  };
+}
+
+export async function castPollVote(pollId: string, optionId: string, deviceId?: string | null) {
+  const question = POLL_QUESTIONS.find((q) => q.id === pollId);
+  if (!question) {
+    throw new Error('Invalid poll question.');
+  }
+  const validOption = question.options.some((o) => o.id === optionId);
+  if (!validOption) {
+    throw new Error('Invalid poll option.');
+  }
+
+  const state = await readState();
+  const cleanDeviceId = (deviceId || '').trim().slice(0, 80);
+  const existingDeviceVotes = cleanDeviceId ? state.pollDeviceVotes[cleanDeviceId] || {} : {};
+
+  if (cleanDeviceId && existingDeviceVotes[pollId]) {
+    return {
+      alreadyVoted: true as const,
+      votes: state.pollVotes,
+      myVotes: { ...existingDeviceVotes },
+      totalVotes: buildPollTotals(state.pollVotes),
+    };
+  }
+
+  if (!state.pollVotes[pollId]) {
+    state.pollVotes[pollId] = {};
+  }
+  state.pollVotes[pollId][optionId] = (state.pollVotes[pollId][optionId] || 0) + 1;
+
+  if (cleanDeviceId) {
+    if (!state.pollDeviceVotes[cleanDeviceId]) {
+      state.pollDeviceVotes[cleanDeviceId] = {};
+    }
+    state.pollDeviceVotes[cleanDeviceId][pollId] = optionId;
+  }
+
+  await writeState(state);
+  return {
+    alreadyVoted: false as const,
+    votes: state.pollVotes,
+    myVotes: cleanDeviceId ? { ...state.pollDeviceVotes[cleanDeviceId] } : { [pollId]: optionId },
+    totalVotes: buildPollTotals(state.pollVotes),
+  };
+}
+
