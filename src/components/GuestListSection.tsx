@@ -8,7 +8,10 @@ interface GuestListSectionProps {
   guests: GuestEntry[];
   totalCount: number;
   vipCount: number;
+  lockedPass: GuestEntry | null;
   onCheer: (guestId: string) => void;
+  onJoinClick: () => void;
+  onViewPassClick: () => void;
 }
 
 type FilterMode = 'all' | 'vip' | 'shoutouts';
@@ -17,7 +20,10 @@ export function GuestListSection({
   guests,
   totalCount,
   vipCount,
+  lockedPass,
   onCheer,
+  onJoinClick,
+  onViewPassClick,
 }: GuestListSectionProps) {
   const [filter, setFilter] = useState<FilterMode>('all');
   const [search, setSearch] = useState('');
@@ -248,6 +254,21 @@ export function GuestListSection({
               );
             })
           )}
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
+          <span className="text-xs text-slateMuted">
+            {lockedPass
+              ? `Signed in on this device as ${lockedPass.name} (${lockedPass.passCode})`
+              : '1 official pass per device — join the rooftop list now.'}
+          </span>
+          <button
+            type="button"
+            onClick={lockedPass ? onViewPassClick : onJoinClick}
+            className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-ember transition hover:text-gold"
+          >
+            {lockedPass ? 'View My Pass →' : 'Join the E-BBQ →'}
+          </button>
         </div>
       </div>
     </section>

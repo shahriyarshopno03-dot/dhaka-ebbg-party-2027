@@ -5,6 +5,7 @@ import { audioEngine } from '@/lib/audio-engine';
 
 export interface FireworksSkyHandle {
   launchAt: (clientX: number, clientY: number) => void;
+  launchTextFirework: (word: string) => void;
   startMidnightShow: (durationMs?: number) => void;
   stopShow: () => void;
 }
@@ -21,16 +22,6 @@ interface Particle {
   gravity: number;
 }
 
-interface Rocket {
-  x: number;
-  y: number;
-  tx: number;
-  ty: number;
-  vx: number;
-  vy: number;
-  color: string;
-}
-
 interface Ember {
   x: number;
   y: number;
@@ -42,11 +33,11 @@ interface Ember {
 }
 
 const PALETTES = [
-  ['#F8C146', '#FCEAB0', '#FF9F43'],
-  ['#FF6428', '#FFB347', '#FFF4DC'],
-  ['#38BDF8', '#FFF4DC', '#F8C146'],
-  ['#FB7185', '#FDE047', '#FFF4DC'],
-  ['#4ADE80', '#F8DC88', '#FFF4DC'],
+  ['#FFCA62', '#FCEAB0', '#FF9F43'],
+  ['#FF692D', '#FFB347', '#FFF2D7'],
+  ['#38BDF8', '#FFF2D7', '#FFCA62'],
+  ['#FB7185', '#FDE047', '#FFF2D7'],
+  ['#4ADE80', '#FCEAB0', '#FFF2D7'],
 ];
 
 interface FireworksSkyCanvasProps {
@@ -56,7 +47,6 @@ interface FireworksSkyCanvasProps {
 export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCanvasProps>(
   function FireworksSkyCanvas({ onShowChange }, ref) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
-    const rocketsRef = useRef<Rocket[]>([]);
     const particlesRef = useRef<Particle[]>([]);
     const embersRef = useRef<Ember[]>([]);
     const showTimerRef = useRef<number | null>(null);
@@ -78,8 +68,7 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
           gravity: 0.055,
         });
       }
-      // Bright inner core flash
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 12; i++) {
         const a = Math.random() * Math.PI * 2;
         const s = Math.random() * 1.6;
         particlesRef.current.push({
@@ -97,28 +86,67 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
       audioEngine.playFireworkBurst();
     };
 
-    const spawnRocket = (targetX: number, targetY: number) => {
+    const launchTextFirework = (rawWord: string) => {
+      const word = (rawWord || '2027').trim().toUpperCase().slice(0, 12);
+      if (!word) return;
+
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const startX = targetX + (Math.random() - 0.5) * Math.min(200, w * 0.25);
-      const startY = h + 16;
-      const frames = 22 + Math.random() * 12;
-      const palette = PALETTES[Math.floor(Math.random() * PALETTES.length)];
-      rocketsRef.current.push({
-        x: Math.max(20, Math.min(w - 20, startX)),
-        y: startY,
-        tx: targetX,
-        ty: targetY,
-        vx: (targetX - startX) / frames,
-        vy: (targetY - startY) / frames,
-        color: palette[0],
-      });
-      // Immediately pop a subtle spark ring if tapped near top so mobile feedback feels instant
-      if (targetY < h * 0.72) {
-        setTimeout(() => {
-          explode(targetX, targetY, palette, 54);
-        }, Math.max(180, frames * 12));
+      const off = document.createElement('canvas');
+      const ow = 520;
+      const oh = 130;
+      off.width = ow;
+      off.height = oh;
+      const octx = off.getContext('2d');
+      if (!octx) return;
+
+      octx.clearRect(0, 0, ow, oh);
+      octx.fillStyle = '#FFFFFF';
+      octx.textAlign = 'center';
+      octx.textBaseline = 'middle';
+      const spaced = word.length <= 6 ? word.split('').join(' ') : word;
+      const fontSize = word.length <= 4 ? 92 : word.length <= 7 ? 68 : 50;
+      octx.font = `900 ${fontSize}px 'Barlow Condensed', Impact, sans-serif`;
+      octx.fillText(spaced, ow / 2, oh / 2 + 4);
+
+      const pixels = octx.getImageData(0, 0, ow, oh).data;
+      const pts: { x: number; y: number }[] = [];
+      const step = 4;
+      for (let y = 0; y < oh; y += step) {
+        for (let x = 0; x < ow; x += step) {
+          const alpha = pixels[(y * ow + x) * 4 + 3];
+          if (alpha > 150) {
+            pts.push({ x, y });
+          }
+        }
       }
+
+      const stride = Math.max(1, Math.ceil(pts.length / 320));
+      const scale = Math.min((w * 0.9) / ow, w < 500 ? 0.85 : 1.55);
+      const centerX = w / 2;
+      const centerY = Math.max(150, h * 0.34);
+      const palette = ['#FFF9E8', '#FCEAB0', '#FFCA62'];
+
+      for (let i = 0; i < pts.length; i += stride) {
+        const pt = pts[i];
+        const tx = centerX + (pt.x - ow / 2) * scale;
+        const ty = centerY + (pt.y - oh / 2) * scale;
+        particlesRef.current.push({
+          x: tx,
+          y: ty,
+          vx: (Math.random() - 0.5) * 0.08,
+          vy: (Math.random() - 0.5) * 0.06,
+          alpha: 1,
+          decay: 0.0055 + Math.random() * 0.0025,
+          color: palette[Math.floor(Math.random() * palette.length)],
+          size: w < 500 ? 1.8 : 2.3,
+          gravity: 0.003,
+        });
+      }
+
+      explode(w * 0.14, centerY - 24, PALETTES[0], 26);
+      explode(w * 0.86, centerY - 24, PALETTES[1], 26);
+      audioEngine.playFireworkBurst();
     };
 
     const stopShow = () => {
@@ -133,7 +161,7 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
       onShowChange?.(false);
     };
 
-    const startMidnightShow = (durationMs = 10000) => {
+    const startMidnightShow = (durationMs = 20000) => {
       stopShow();
       onShowChange?.(true);
       const launchSalvo = () => {
@@ -144,11 +172,11 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
           const tx = w * (0.12 + Math.random() * 0.76);
           const ty = h * (0.12 + Math.random() * 0.36);
           const palette = PALETTES[Math.floor(Math.random() * PALETTES.length)];
-          explode(tx, ty, palette, 62);
+          explode(tx, ty, palette, 54);
         }
       };
       launchSalvo();
-      showTimerRef.current = window.setInterval(launchSalvo, 680);
+      showTimerRef.current = window.setInterval(launchSalvo, 920);
       showStopRef.current = window.setTimeout(() => {
         stopShow();
       }, durationMs);
@@ -159,6 +187,7 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
         const palette = PALETTES[Math.floor(Math.random() * PALETTES.length)];
         explode(clientX, clientY, palette, 58);
       },
+      launchTextFirework,
       startMidnightShow,
       stopShow,
     }));
@@ -180,18 +209,16 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
       resize();
       window.addEventListener('resize', resize);
 
-      // Seed ambient floating Dhaka rooftop embers
-      embersRef.current = Array.from({ length: 28 }, () => ({
+      embersRef.current = Array.from({ length: 24 }, () => ({
         x: Math.random() * window.innerWidth,
         y: Math.random() * window.innerHeight,
-        vy: 0.25 + Math.random() * 0.55,
-        vx: (Math.random() - 0.5) * 0.3,
-        size: 1.2 + Math.random() * 2.2,
-        alpha: 0.18 + Math.random() * 0.45,
+        vy: 0.25 + Math.random() * 0.5,
+        vx: (Math.random() - 0.5) * 0.28,
+        size: 1.2 + Math.random() * 2,
+        alpha: 0.16 + Math.random() * 0.4,
         phase: Math.random() * Math.PI * 2,
       }));
 
-      // Global tap-to-fireworks on non-interactive sky / backdrop areas
       const onPointerDown = (e: PointerEvent) => {
         const target = e.target as HTMLElement | null;
         if (!target) return;
@@ -200,7 +227,7 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
         );
         if (interactive) return;
         const palette = PALETTES[Math.floor(Math.random() * PALETTES.length)];
-        explode(e.clientX, e.clientY, palette, 50);
+        explode(e.clientX, e.clientY, palette, 48);
       };
       window.addEventListener('pointerdown', onPointerDown);
 
@@ -210,33 +237,20 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
         const h = window.innerHeight;
         ctx.clearRect(0, 0, w, h);
 
-        // Draw floating rooftop charcoal embers
         for (const em of embersRef.current) {
           em.phase += 0.025;
           em.y -= em.vy;
-          em.x += em.vx + Math.sin(em.phase) * 0.25;
+          em.x += em.vx + Math.sin(em.phase) * 0.22;
           if (em.y < -12) {
             em.y = h + 12;
             em.x = Math.random() * w;
           }
           ctx.beginPath();
           ctx.arc(em.x, em.y, em.size, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(255, ${130 + Math.floor(Math.sin(em.phase) * 40)}, 52, ${em.alpha})`;
+          ctx.fillStyle = `rgba(255, ${130 + Math.floor(Math.sin(em.phase) * 35)}, 52, ${em.alpha})`;
           ctx.fill();
         }
 
-        // Update rockets
-        rocketsRef.current = rocketsRef.current.filter((r) => {
-          r.x += r.vx;
-          r.y += r.vy;
-          ctx.beginPath();
-          ctx.arc(r.x, r.y, 2.5, 0, Math.PI * 2);
-          ctx.fillStyle = r.color;
-          ctx.fill();
-          return r.y > r.ty + 8;
-        });
-
-        // Update firework particles
         particlesRef.current = particlesRef.current.filter((p) => {
           p.x += p.vx;
           p.y += p.vy;
@@ -257,9 +271,6 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
       };
       rafId = window.requestAnimationFrame(tick);
 
-      // Keep spawnRocket referenced cleanly for future triggers
-      void spawnRocket;
-
       return () => {
         window.cancelAnimationFrame(rafId);
         window.removeEventListener('resize', resize);
@@ -273,7 +284,7 @@ export const FireworksSkyCanvas = forwardRef<FireworksSkyHandle, FireworksSkyCan
       <canvas
         ref={canvasRef}
         aria-hidden="true"
-        className="fixed inset-0 pointer-events-none z-40"
+        className="fixed inset-0 z-[45] pointer-events-none"
       />
     );
   }

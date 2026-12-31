@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Flame } from 'lucide-react';
 import {
+  DEFAULT_BATASH_COUNT,
   DEFAULT_REACTIONS,
   type DjMood,
   type FortuneResult,
@@ -10,19 +11,26 @@ import {
   type GuestsResponse,
   type LanternWish,
   type PartyRole,
+  type PassTier,
   type PlateConfig,
   type ReactionCounts,
   type ReactionKey,
 } from '@/lib/types';
-import { GRILL_START_MS, MIDNIGHT_2027_MS, parseDemoOffsetMs } from '@/lib/dhaka-time';
+import { MIDNIGHT_2027_MS, parseDemoOffsetMs } from '@/lib/dhaka-time';
 import {
   INITIAL_STANDARD_TOTAL,
   INITIAL_VIP_TOTAL,
   SEED_GUESTS,
   SEED_LANTERNS,
 } from '@/lib/seed-guests';
+import {
+  getLockedLocalPass,
+  getOrCreateDeviceId,
+  saveLockedLocalPass,
+} from '@/lib/device-lock';
 import { audioEngine } from '@/lib/audio-engine';
 import { FireworksSkyCanvas, type FireworksSkyHandle } from './FireworksSkyCanvas';
+import { MidnightShowOverlay } from './MidnightShowOverlay';
 import { Navbar } from './Navbar';
 import { InviteWelcomeBanner } from './InviteWelcomeBanner';
 import { HeroSection } from './HeroSection';
@@ -30,13 +38,10 @@ import { RooftopVibeStrip } from './RooftopVibeStrip';
 import { InteractiveGrillSection } from './InteractiveGrillSection';
 import { TimeLockedDropsSection } from './TimeLockedDropsSection';
 import { PassStationSection } from './PassStationSection';
+import { ClaimPassModal } from './ClaimPassModal';
 import { PassModal, type PassModalTarget } from './PassModal';
 import { GuestListSection } from './GuestListSection';
 import { FunExtrasSection } from './FunExtrasSection';
-
-const LS_GUESTS = 'dhaka-ebbg-2027-my-guests';
-const LS_STD_PASS = 'dhaka-ebbg-2027-std-pass';
-const LS_VIP_PASS = 'dhaka-ebbg-2027-vip-pass';
 
 function mergeGuests(primary: GuestEntry[], localExtras: GuestEntry[]): GuestEntry[] {
   const seen = new Set<string>();
@@ -58,6 +63,7 @@ export function PartyApp() {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [inviteUrl, setInviteUrl] = useState('https://dhaka-ebbg-party-2027.vercel.app');
   const [inviterName, setInviterName] = useState('');
+  const [deviceId, setDeviceId] = useState('');
 
   const [guests, setGuests] = useState<GuestEntry[]>(SEED_GUESTS);
   const [totalCount, setTotalCount] = useState(INITIAL_VIP_TOTAL + INITIAL_STANDARD_TOTAL);
@@ -67,8 +73,12 @@ export function PartyApp() {
 
   const [lanterns, setLanterns] = useState<LanternWish[]>(SEED_LANTERNS);
   const [reactions, setReactions] = useState<ReactionCounts>(DEFAULT_REACTIONS);
-  const [savedStdPass, setSavedStdPass] = useState<GuestEntry | null>(null);
-  const [savedVipPass, setSavedVipPass] = useState<GuestEntry | null>(null);
+  const [batashCount, setBatashCount] = useState(DEFAULT_BATASH_COUNT);
+
+  // Strict 1-Pass-Per-Device locked pass
+  const [lockedPass, setLockedPass] = useState<GuestEntry | null>(null);
+  const [claimOpen, setClaimOpen] = useState(false);
+  const [claimMode, setClaimMode] = useState<PassTier>('standard');
   const [modalTarget, setModalTarget] = useState<PassModalTarget | null>(null);
 
   const [audioPlaying, setAudioPlaying] = useState(false);
@@ -78,10 +88,13 @@ export function PartyApp() {
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg((curr) => (curr === msg ? '' : curr)), 2400);
+    setTimeout(() => setToastMsg((curr) => (curr === msg ? '' : curr)), 2600);
   };
 
   useEffect(() => {
+    let activeDeviceId = '';
+    let localLocked: GuestEntry | null = null;
+
     if (typeof window !== 'undefined') {
       setInviteUrl(window.location.origin);
       const params = new URLSearchParams(window.location.search);
@@ -95,30 +108,28 @@ export function PartyApp() {
         if (clean) setInviterName(clean);
       }
 
-      try {
-        const sPass = localStorage.getItem(LS_STD_PASS);
-        if (sPass) setSavedStdPass(JSON.parse(sPass) as GuestEntry);
-        const vPass = localStorage.getItem(LS_VIP_PASS);
-        if (vPass) setSavedVipPass(JSON.parse(vPass) as GuestEntry);
-      } catch {
-        // ignore storage errors
+      activeDeviceId = getOrCreateDeviceId();
+      setDeviceId(activeDeviceId);
+      localLocked = getLockedLocalPass();
+      if (localLocked) {
+        setLockedPass(localLocked);
       }
     }
 
     const loadAll = async () => {
-      let localExtras: GuestEntry[] = [];
+      const localExtras = localLocked ? [localLocked] : [];
       try {
-        const raw = localStorage.getItem(LS_GUESTS);
-        if (raw) localExtras = JSON.parse(raw) as GuestEntry[];
-      } catch {
-        // ignore
-      }
-
-      try {
-        const res = await fetch('/api/guests', { cache: 'no-store' });
+        const qs = activeDeviceId ? `?deviceId=${encodeURIComponent(activeDeviceId)}` : '';
+        const res = await fetch(`/api/guests${qs}`, { cache: 'no-store' });
         if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
           const data = (await res.json()) as GuestsResponse;
-          setGuests(mergeGuests(data.guests, localExtras));
+          const serverLocked = data.myPass || localLocked;
+          if (serverLocked) {
+            setLockedPass(serverLocked);
+            saveLockedLocalPass(serverLocked);
+          }
+          const extras = serverLocked ? [serverLocked] : localExtras;
+          setGuests(mergeGuests(data.guests, extras));
           setTotalCount(data.totalCount);
           setVipCount(data.vipCount);
           setNextVipCode(data.nextVipCode);
@@ -141,8 +152,12 @@ export function PartyApp() {
       try {
         const rRes = await fetch('/api/reactions', { cache: 'no-store' });
         if (rRes.ok && (rRes.headers.get('content-type') || '').includes('application/json')) {
-          const rData = (await rRes.json()) as { reactions?: ReactionCounts };
+          const rData = (await rRes.json()) as {
+            reactions?: ReactionCounts;
+            batashCount?: number;
+          };
           if (rData.reactions) setReactions({ ...DEFAULT_REACTIONS, ...rData.reactions });
+          if (typeof rData.batashCount === 'number') setBatashCount(rData.batashCount);
         }
       } catch {
         // keep defaults
@@ -158,26 +173,35 @@ export function PartyApp() {
       setNowMs(current);
       if (current >= MIDNIGHT_2027_MS && !autoFiredMidnight.current) {
         autoFiredMidnight.current = true;
-        skyRef.current?.startMidnightShow(9000);
+        skyRef.current?.startMidnightShow(24000);
       }
     }, 1000);
     return () => window.clearInterval(id);
   }, [demoOffsetMs]);
 
-  const persistLocalGuest = (guest: GuestEntry) => {
-    try {
-      const raw = localStorage.getItem(LS_GUESTS);
-      const prev = raw ? (JSON.parse(raw) as GuestEntry[]) : [];
-      const next = [guest, ...prev.filter((g) => g.passCode !== guest.passCode)].slice(0, 20);
-      localStorage.setItem(LS_GUESTS, JSON.stringify(next));
-      if (guest.tier === 'aiub-vip') {
-        localStorage.setItem(LS_VIP_PASS, JSON.stringify(guest));
-      } else {
-        localStorage.setItem(LS_STD_PASS, JSON.stringify(guest));
-      }
-    } catch {
-      // ignore
+  const openClaim = (mode: PassTier) => {
+    if (lockedPass) {
+      setModalTarget({ kind: 'guest', guest: lockedPass });
+      showToast('1 official pass per device — showing your locked pass!');
+      return;
     }
+    setClaimMode(mode);
+    setClaimOpen(true);
+  };
+
+  const lockAndShowPass = (guest: GuestEntry, isVipBurst: boolean) => {
+    setLockedPass(guest);
+    saveLockedLocalPass(guest);
+    setGuests((prev) => mergeGuests(prev, [guest]));
+    setClaimOpen(false);
+    audioEngine.playPassStamp();
+    if (isVipBurst) {
+      skyRef.current?.launchAt(window.innerWidth * 0.3, window.innerHeight * 0.25);
+      skyRef.current?.launchAt(window.innerWidth * 0.7, window.innerHeight * 0.25);
+    } else {
+      skyRef.current?.launchAt(window.innerWidth * 0.5, window.innerHeight * 0.28);
+    }
+    setModalTarget({ kind: 'guest', guest });
   };
 
   const handleClaimStandard = async (input: {
@@ -186,32 +210,44 @@ export function PartyApp() {
     role: PartyRole;
     shoutout: string;
   }) => {
+    if (lockedPass) {
+      setClaimOpen(false);
+      setModalTarget({ kind: 'guest', guest: lockedPass });
+      return;
+    }
+
     let created: GuestEntry | null = null;
     try {
       const res = await fetch('/api/guests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tier: 'standard', ...input }),
+        body: JSON.stringify({ tier: 'standard', deviceId, ...input }),
       });
       const ct = res.headers.get('content-type') || '';
-      if (res.ok && ct.includes('application/json')) {
+      if (ct.includes('application/json')) {
         const data = (await res.json()) as {
+          alreadyClaimed?: boolean;
           guest?: GuestEntry;
           totalCount?: number;
           vipCount?: number;
           nextVipCode?: string;
           nextStandardCode?: string;
+          error?: string;
         };
-        if (data.guest) {
+        if (res.status === 409 && data.guest) {
+          showToast('Pass already claimed on this device!');
+          lockAndShowPass(data.guest, false);
+          return;
+        }
+        if (res.ok && data.guest) {
           created = data.guest;
           if (data.totalCount) setTotalCount(data.totalCount);
           if (data.vipCount !== undefined) setVipCount(data.vipCount);
           if (data.nextVipCode) setNextVipCode(data.nextVipCode);
           if (data.nextStandardCode) setNextStandardCode(data.nextStandardCode);
+        } else if (res.status === 400) {
+          throw new Error(data.error || 'Please check your pass details.');
         }
-      } else if (res.status === 400 && ct.includes('application/json')) {
-        const errData = (await res.json()) as { error?: string };
-        throw new Error(errData.error || 'Please check your pass details.');
       }
     } catch (err) {
       if (err instanceof Error && err.message.startsWith('Please ')) throw err;
@@ -234,12 +270,7 @@ export function PartyApp() {
       setNextStandardCode(`EBBQ-${String(nextNum + 1).padStart(4, '0')}`);
     }
 
-    setGuests((prev) => mergeGuests(prev, [created!]));
-    setSavedStdPass(created);
-    persistLocalGuest(created);
-    audioEngine.playPassStamp();
-    skyRef.current?.launchAt(window.innerWidth * 0.5, window.innerHeight * 0.28);
-    setModalTarget({ kind: 'guest', guest: created });
+    lockAndShowPass(created, false);
   };
 
   const handleClaimVip = async (input: {
@@ -250,35 +281,47 @@ export function PartyApp() {
     shoutout: string;
     isAiubStudent: boolean;
   }) => {
+    if (lockedPass) {
+      setClaimOpen(false);
+      setModalTarget({ kind: 'guest', guest: lockedPass });
+      return;
+    }
     if (!input.isAiubStudent) {
       throw new Error('Please check the confirmation box: Yes, I am an AIUB student.');
     }
+
     let created: GuestEntry | null = null;
     try {
       const res = await fetch('/api/guests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tier: 'aiub-vip', ...input }),
+        body: JSON.stringify({ tier: 'aiub-vip', deviceId, ...input }),
       });
       const ct = res.headers.get('content-type') || '';
-      if (res.ok && ct.includes('application/json')) {
+      if (ct.includes('application/json')) {
         const data = (await res.json()) as {
+          alreadyClaimed?: boolean;
           guest?: GuestEntry;
           totalCount?: number;
           vipCount?: number;
           nextVipCode?: string;
           nextStandardCode?: string;
+          error?: string;
         };
-        if (data.guest) {
+        if (res.status === 409 && data.guest) {
+          showToast('Pass already claimed on this device!');
+          lockAndShowPass(data.guest, data.guest.tier === 'aiub-vip');
+          return;
+        }
+        if (res.ok && data.guest) {
           created = data.guest;
           if (data.totalCount) setTotalCount(data.totalCount);
           if (data.vipCount !== undefined) setVipCount(data.vipCount);
           if (data.nextVipCode) setNextVipCode(data.nextVipCode);
           if (data.nextStandardCode) setNextStandardCode(data.nextStandardCode);
+        } else if (res.status === 400) {
+          throw new Error(data.error || 'Please check your AIUB VIP details.');
         }
-      } else if (res.status === 400 && ct.includes('application/json')) {
-        const errData = (await res.json()) as { error?: string };
-        throw new Error(errData.error || 'Please check your AIUB VIP details.');
       }
     } catch (err) {
       if (err instanceof Error && err.message.startsWith('Please ')) throw err;
@@ -304,12 +347,7 @@ export function PartyApp() {
       setNextVipCode(`AIUB-VIP-${String(nextNum + 1).padStart(4, '0')}`);
     }
 
-    setGuests((prev) => mergeGuests(prev, [created!]));
-    setSavedVipPass(created);
-    persistLocalGuest(created);
-    audioEngine.playPassStamp();
-    skyRef.current?.startMidnightShow(3600);
-    setModalTarget({ kind: 'guest', guest: created });
+    lockAndShowPass(created, true);
   };
 
   const handleCheer = (guestId: string) => {
@@ -330,8 +368,28 @@ export function PartyApp() {
     })
       .then(async (res) => {
         if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
-          const data = (await res.json()) as { reactions?: ReactionCounts };
+          const data = (await res.json()) as {
+            reactions?: ReactionCounts;
+            batashCount?: number;
+          };
           if (data.reactions) setReactions({ ...DEFAULT_REACTIONS, ...data.reactions });
+          if (typeof data.batashCount === 'number') setBatashCount(data.batashCount);
+        }
+      })
+      .catch(() => {});
+  };
+
+  const handleBatash = () => {
+    setBatashCount((c) => c + 1);
+    void fetch('/api/reactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: 'batash' }),
+    })
+      .then(async (res) => {
+        if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+          const data = (await res.json()) as { batashCount?: number };
+          if (typeof data.batashCount === 'number') setBatashCount(data.batashCount);
         }
       })
       .catch(() => {});
@@ -368,13 +426,13 @@ export function PartyApp() {
     return true;
   };
 
-  const defaultUserName = savedVipPass?.name || savedStdPass?.name || '';
+  const defaultUserName = lockedPass?.name || '';
 
   const handleShare = async (): Promise<boolean> => {
     const shareTarget = defaultUserName
       ? `${inviteUrl.replace(/\/$/, '')}/?invitedBy=${encodeURIComponent(defaultUserName)}`
       : inviteUrl;
-    const shareText = `Join Dhaka E-BBQ Party 2027! Live grill, midnight fireworks, DJ moods & free Standard / AIUB VIP passes: ${shareTarget}`;
+    const shareText = `Join Dhaka E-BBQ Party 2027! Live grill, sky-name fireworks, DJ moods & 1-per-device official passes: ${shareTarget}`;
     try {
       if (navigator.share) {
         await navigator.share({
@@ -390,7 +448,7 @@ export function PartyApp() {
     }
     try {
       await navigator.clipboard.writeText(shareTarget);
-      showToast(defaultUserName ? `Copied invite (?invitedBy=${defaultUserName})` : 'Invite link copied!');
+      showToast(defaultUserName ? 'Personalized invite copied!' : 'Invite link copied!');
       return true;
     } catch {
       return false;
@@ -423,6 +481,14 @@ export function PartyApp() {
     <div className="relative min-h-screen bg-night text-cream">
       <FireworksSkyCanvas ref={skyRef} onShowChange={setShowActive} />
 
+      <MidnightShowOverlay
+        active={showActive}
+        isMidnightReal={nowMs >= MIDNIGHT_2027_MS}
+        userName={defaultUserName}
+        onSpellWord={(word) => skyRef.current?.launchTextFirework(word)}
+        onClose={() => skyRef.current?.stopShow()}
+      />
+
       <Navbar
         audioPlaying={audioPlaying}
         onToggleAudio={handleToggleAudio}
@@ -439,9 +505,14 @@ export function PartyApp() {
           nowMs={nowMs}
           totalCount={totalCount}
           vipCount={vipCount}
-          showActive={showActive}
-          onStartFireworksShow={() => skyRef.current?.startMidnightShow(10000)}
-          onStopFireworksShow={() => skyRef.current?.stopShow()}
+          lockedPass={lockedPass}
+          onOpenClaimStandard={() => openClaim('standard')}
+          onOpenClaimVip={() => openClaim('aiub-vip')}
+          onViewLockedPass={() =>
+            lockedPass && setModalTarget({ kind: 'guest', guest: lockedPass })
+          }
+          onShareInvite={() => void handleShare()}
+          onStartFireworksShow={() => skyRef.current?.startMidnightShow(24000)}
         />
 
         <RooftopVibeStrip
@@ -455,19 +526,19 @@ export function PartyApp() {
 
         <InteractiveGrillSection
           nowMs={nowMs}
+          batashCount={batashCount}
+          onBatash={handleBatash}
           onHeatChange={(ratio) => audioEngine.setHeatLevel(ratio)}
         />
 
         <PassStationSection
           nextVipCode={nextVipCode}
-          nextStandardCode={nextStandardCode}
-          entryClosed={nowMs >= GRILL_START_MS}
+          lockedPass={lockedPass}
           inviterName={inviterName}
-          savedStandardPass={savedStdPass}
-          savedVipPass={savedVipPass}
-          onClaimStandard={handleClaimStandard}
-          onClaimVip={handleClaimVip}
-          onReopenPass={(guest) => setModalTarget({ kind: 'guest', guest })}
+          onOpenClaimVip={() => openClaim('aiub-vip')}
+          onViewLockedPass={() =>
+            lockedPass && setModalTarget({ kind: 'guest', guest: lockedPass })
+          }
         />
 
         <TimeLockedDropsSection
@@ -495,7 +566,12 @@ export function PartyApp() {
           guests={guests}
           totalCount={totalCount}
           vipCount={vipCount}
+          lockedPass={lockedPass}
           onCheer={handleCheer}
+          onJoinClick={() => openClaim('standard')}
+          onViewPassClick={() =>
+            lockedPass && setModalTarget({ kind: 'guest', guest: lockedPass })
+          }
         />
 
         <FunExtrasSection
@@ -505,7 +581,6 @@ export function PartyApp() {
         />
       </main>
 
-      {/* Ultra-minimal agency footer */}
       <footer className="mt-8 border-t border-white/[0.08] bg-[#080B17]">
         <div className="mx-auto flex max-w-[1220px] flex-col items-center justify-between gap-3 px-4 py-7 text-center sm:flex-row sm:px-6 sm:text-left">
           <div className="flex items-center gap-2 font-display text-2xl font-black uppercase italic text-cream">
@@ -528,11 +603,23 @@ export function PartyApp() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#FFDE93] px-4 py-2 text-xs font-extrabold text-[#161004] shadow-2xl"
+          className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#FFDE93] px-4 py-2 text-xs font-extrabold text-[#161004] shadow-2xl"
         >
           {toastMsg}
         </div>
       )}
+
+      <ClaimPassModal
+        open={claimOpen}
+        mode={claimMode}
+        nextVipCode={nextVipCode}
+        nextStandardCode={nextStandardCode}
+        inviterName={inviterName}
+        onSwitchMode={setClaimMode}
+        onClose={() => setClaimOpen(false)}
+        onClaimStandard={handleClaimStandard}
+        onClaimVip={handleClaimVip}
+      />
 
       <PassModal
         target={modalTarget}

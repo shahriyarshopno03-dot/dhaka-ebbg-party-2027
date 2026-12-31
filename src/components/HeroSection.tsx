@@ -1,25 +1,32 @@
 'use client';
 
 import { useState } from 'react';
-import { CalendarDays, Clock, Crown, Sparkles, Ticket, Square } from 'lucide-react';
+import { CalendarDays, Clock, Crown, Sparkles, Ticket, Eye, Share2 } from 'lucide-react';
 import { getCountdown, GRILL_START_MS, MIDNIGHT_2027_MS } from '@/lib/dhaka-time';
+import type { GuestEntry } from '@/lib/types';
 
 interface HeroSectionProps {
   nowMs: number;
   totalCount: number;
   vipCount: number;
-  showActive: boolean;
+  lockedPass: GuestEntry | null;
+  onOpenClaimStandard: () => void;
+  onOpenClaimVip: () => void;
+  onViewLockedPass: () => void;
+  onShareInvite: () => void;
   onStartFireworksShow: () => void;
-  onStopFireworksShow: () => void;
 }
 
 export function HeroSection({
   nowMs,
   totalCount,
   vipCount,
-  showActive,
+  lockedPass,
+  onOpenClaimStandard,
+  onOpenClaimVip,
+  onViewLockedPass,
+  onShareInvite,
   onStartFireworksShow,
-  onStopFireworksShow,
 }: HeroSectionProps) {
   const [targetMode, setTargetMode] = useState<'grill' | 'midnight'>('grill');
 
@@ -32,12 +39,13 @@ export function HeroSection({
       ? 'GRILLING BEGINS IN'
       : 'NEW YEAR 2027 IN';
 
+  const isLockedVip = lockedPass?.tier === 'aiub-vip';
+
   return (
     <section
       id="top"
       className="relative overflow-hidden border-b border-white/[0.08] bg-night"
     >
-      {/* Subtle ambient rooftop glow */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-24 right-0 h-[480px] w-[520px] rounded-full bg-ember/[0.12] blur-[140px]"
@@ -56,7 +64,6 @@ export function HeroSection({
               <span>31 Dec 2026 • New Year&apos;s Eve</span>
             </div>
 
-            {/* Tilted Agency Display Lockup */}
             <h1 className="relative -rotate-2 -skew-x-6 select-none font-display font-black uppercase leading-[0.84] tracking-[-0.02em]">
               <span className="title-shadow-cream block text-[3.4rem] text-cream sm:text-[5rem] lg:text-[5.8rem]">
                 E-BBQ
@@ -84,7 +91,7 @@ export function HeroSection({
               </span>
             </h1>
 
-            {/* Mobile Hero Artwork (Cleanly framed inside first screen) */}
+            {/* Mobile Hero Artwork */}
             <div className="relative mt-4 w-full max-w-[440px] lg:hidden">
               <div className="hero-art-mask overflow-hidden rounded-3xl">
                 <img
@@ -96,23 +103,14 @@ export function HeroSection({
               <div className="relative z-20 -mt-5 flex justify-center">
                 <button
                   type="button"
-                  onClick={showActive ? onStopFireworksShow : onStartFireworksShow}
-                  className="inline-flex items-center gap-2 rounded-full border border-gold/45 bg-[#0C1122]/90 px-4 py-2 text-xs font-bold text-cream shadow-xl backdrop-blur-md transition hover:border-gold"
+                  onClick={onStartFireworksShow}
+                  className="inline-flex items-center gap-2 rounded-full border border-gold/45 bg-[#0C1122]/92 px-4 py-2 text-xs font-bold text-cream shadow-xl backdrop-blur-md transition hover:border-gold"
                 >
-                  {showActive ? (
-                    <>
-                      <Square className="h-3 w-3 fill-ember text-ember" />
-                      Stop Fireworks
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-3.5 w-3.5 text-gold" />
-                      Preview Fireworks
-                      <span className="border-l border-white/20 pl-2 font-mono text-[11px] text-gold">
-                        12:00 AM
-                      </span>
-                    </>
-                  )}
+                  <Sparkles className="h-3.5 w-3.5 text-gold" />
+                  Preview Fireworks
+                  <span className="border-l border-white/20 pl-2 font-mono text-[11px] text-gold">
+                    12:00 AM
+                  </span>
                 </button>
               </div>
             </div>
@@ -123,7 +121,7 @@ export function HeroSection({
               <span className="font-bangla text-gold-light/90">কয়লার আগুন জ্বলে গেছে।</span>
             </p>
 
-            {/* Minimal Countdown Switch & Floating Tiles */}
+            {/* Countdown Tiles */}
             <div className="mt-5 w-full max-w-[410px] lg:mt-6">
               <div className="mb-2.5 flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-gold">
                 <span className="inline-flex items-center gap-1.5">
@@ -182,25 +180,51 @@ export function HeroSection({
               </div>
             </div>
 
-            {/* Dual CTAs */}
+            {/* Smart 1-Pass-Per-Device Dual CTAs */}
             <div className="mt-5 flex w-full max-w-[410px] flex-row gap-3 lg:mt-7">
-              <a
-                href="#join"
-                className="btn-3d-ember inline-flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold tracking-wide"
-              >
-                <Ticket className="h-4 w-4" />
-                Join the E-BBQ
-              </a>
-              <a
-                href="#vip-passes"
-                className="inline-flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl border border-gold-foil/55 bg-[#151521]/90 px-4 text-sm font-extrabold text-gold-light transition hover:border-gold hover:bg-[#1E1B24]"
-              >
-                <Crown className="h-4 w-4 text-gold" />
-                VIP Passes
-              </a>
+              {lockedPass ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={onViewLockedPass}
+                    className={`${
+                      isLockedVip ? 'btn-3d-gold' : 'btn-3d-ember'
+                    } inline-flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl px-4 text-xs font-extrabold uppercase tracking-wide sm:text-sm`}
+                  >
+                    <Eye className="h-4 w-4 shrink-0" />
+                    <span className="truncate">View My Pass</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onShareInvite}
+                    className="inline-flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl border border-gold-foil/55 bg-[#151521]/90 px-4 text-xs font-extrabold text-gold-light transition hover:border-gold sm:text-sm"
+                  >
+                    <Share2 className="h-4 w-4 shrink-0 text-gold" />
+                    <span>Invite Friends</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={onOpenClaimStandard}
+                    className="btn-3d-ember inline-flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold tracking-wide"
+                  >
+                    <Ticket className="h-4 w-4 shrink-0" />
+                    Join the E-BBQ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenClaimVip}
+                    className="inline-flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl border border-gold-foil/55 bg-[#151521]/90 px-4 text-sm font-extrabold text-gold-light transition hover:border-gold hover:bg-[#1E1B24]"
+                  >
+                    <Crown className="h-4 w-4 shrink-0 text-gold" />
+                    VIP Passes
+                  </button>
+                </>
+              )}
             </div>
 
-            {/* Clean Metadata Caption */}
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-medium text-slateMuted lg:justify-start">
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="h-3.5 w-3.5 text-ember" />
@@ -227,56 +251,29 @@ export function HeroSection({
               />
             </div>
 
-            {/* Cleanly placed BELOW illustration — zero overlap with grill/chicken */}
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-4">
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
-                onClick={showActive ? onStopFireworksShow : onStartFireworksShow}
+                onClick={onStartFireworksShow}
                 className="inline-flex items-center gap-2 rounded-full border border-gold/45 bg-charcoal/90 px-4 py-2 text-xs font-bold text-cream shadow-lg transition hover:border-gold hover:bg-elevated"
               >
-                {showActive ? (
-                  <>
-                    <Square className="h-3 w-3 fill-ember text-ember" />
-                    Stop Fireworks Preview
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-3.5 w-3.5 text-gold" />
-                    Preview Fireworks
-                    <span className="border-l border-white/20 pl-2 font-mono text-[11px] text-gold">
-                      12:00 AM
-                    </span>
-                  </>
-                )}
+                <Sparkles className="h-3.5 w-3.5 text-gold" />
+                Preview Fireworks
+                <span className="border-l border-white/20 pl-2 font-mono text-[11px] text-gold">
+                  12:00 AM
+                </span>
               </button>
-              <span className="text-xs text-slateMuted">
-                Tap anywhere on the sky to launch fireworks
-              </span>
+              <button
+                type="button"
+                onClick={onStartFireworksShow}
+                className="rounded-full border border-white/15 bg-night/80 px-3.5 py-2 text-xs font-bold text-gold-light transition hover:border-gold/50"
+              >
+                Spell Name in Sky 🎆
+              </button>
             </div>
           </div>
         </div>
       </div>
-
-      {/* Bug Fix #3: Sleek bottom-center STOP SHOW pill — never overlaps grill glaze % */}
-      {showActive && (
-        <div
-          data-no-firework="true"
-          className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-gold/45 bg-[#0A0E1C]/95 px-4 py-2.5 shadow-[0_12px_40px_rgba(0,0,0,0.65)] backdrop-blur-xl"
-        >
-          <span className="flex items-center gap-1.5 text-xs font-bold text-gold-light whitespace-nowrap">
-            <Sparkles className="h-3.5 w-3.5 text-gold" />
-            2027 Fireworks Show
-          </span>
-          <button
-            type="button"
-            onClick={onStopFireworksShow}
-            className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full bg-ember px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-[#160B04] transition hover:brightness-110"
-          >
-            <Square className="h-2.5 w-2.5 fill-current" />
-            Stop Show
-          </button>
-        </div>
-      )}
     </section>
   );
 }

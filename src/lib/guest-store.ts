@@ -8,7 +8,7 @@ import type {
   ReactionCounts,
   ReactionKey,
 } from './types';
-import { DEFAULT_REACTIONS, PARTY_ROLES } from './types';
+import { DEFAULT_BATASH_COUNT, DEFAULT_REACTIONS, PARTY_ROLES } from './types';
 import {
   INITIAL_STANDARD_TOTAL,
   INITIAL_VIP_TOTAL,
@@ -22,6 +22,8 @@ interface PersistedState {
   standardCount: number;
   lanterns: LanternWish[];
   reactions: ReactionCounts;
+  batashCount: number;
+  devicePassMap: Record<string, string>;
 }
 
 const LOCAL_FILE = '/tmp/dhaka-ebbg-2027-state.json';
@@ -38,6 +40,8 @@ function defaultState(): PersistedState {
     standardCount: INITIAL_STANDARD_TOTAL,
     lanterns: SEED_LANTERNS.map((l) => ({ ...l })),
     reactions: { ...DEFAULT_REACTIONS },
+    batashCount: DEFAULT_BATASH_COUNT,
+    devicePassMap: {},
   };
 }
 
@@ -71,6 +75,12 @@ function normalizeState(parsed: Partial<PersistedState>): PersistedState {
     reactions: parsed.reactions
       ? { ...DEFAULT_REACTIONS, ...parsed.reactions }
       : { ...DEFAULT_REACTIONS },
+    batashCount:
+      typeof parsed.batashCount === 'number' ? parsed.batashCount : DEFAULT_BATASH_COUNT,
+    devicePassMap:
+      parsed.devicePassMap && typeof parsed.devicePassMap === 'object'
+        ? parsed.devicePassMap
+        : {},
   };
 }
 
@@ -134,18 +144,24 @@ async function writeState(state: PersistedState): Promise<void> {
   try {
     await fs.writeFile(LOCAL_FILE, JSON.stringify(state), 'utf8');
   } catch {
-    // Read-only filesystem safe: memoryCache still holds latest state
+    // Read-only filesystem safe
   }
 }
 
-export async function getGuestsPayload() {
+export async function getGuestsPayload(deviceId?: string | null) {
   const state = await readState();
+  let myPass: GuestEntry | null = null;
+  if (deviceId && state.devicePassMap[deviceId]) {
+    const existingId = state.devicePassMap[deviceId];
+    myPass = state.guests.find((g) => g.id === existingId) || null;
+  }
   return {
     guests: state.guests.slice(0, 120),
     totalCount: state.vipCount + state.standardCount,
     vipCount: state.vipCount,
     nextVipCode: formatVipCode(state.vipCount + 1),
     nextStandardCode: formatStandardCode(state.standardCount + 1),
+    myPass,
     storageMode: getStorageMode(),
     serverNowUtc: new Date().toISOString(),
   };
@@ -159,9 +175,29 @@ export interface CreateGuestInput {
   role?: string;
   shoutout?: string;
   isAiubStudent?: boolean;
+  deviceId?: string;
 }
 
 export async function createGuest(input: CreateGuestInput) {
+  const cleanDeviceId = (input.deviceId || '').trim().slice(0, 80);
+  const state = await readState();
+
+  // Strict 1-Pass-Per-Device server-side enforcement
+  if (cleanDeviceId && state.devicePassMap[cleanDeviceId]) {
+    const existingId = state.devicePassMap[cleanDeviceId];
+    const existingGuest = state.guests.find((g) => g.id === existingId);
+    if (existingGuest) {
+      return {
+        alreadyClaimed: true as const,
+        guest: existingGuest,
+        totalCount: state.vipCount + state.standardCount,
+        vipCount: state.vipCount,
+        nextVipCode: formatVipCode(state.vipCount + 1),
+        nextStandardCode: formatStandardCode(state.standardCount + 1),
+      };
+    }
+  }
+
   const name = (input.name || '').trim().replace(/\s+/g, ' ').slice(0, 32);
   if (!name) {
     throw new Error('Please enter your name.');
@@ -182,8 +218,6 @@ export async function createGuest(input: CreateGuestInput) {
     : tier === 'aiub-vip'
       ? 'Grill Master'
       : 'Only Here to Eat';
-
-  const state = await readState();
 
   let passCode: string;
   if (tier === 'aiub-vip') {
@@ -209,9 +243,13 @@ export async function createGuest(input: CreateGuestInput) {
   };
 
   state.guests = [guest, ...state.guests].slice(0, 150);
+  if (cleanDeviceId) {
+    state.devicePassMap[cleanDeviceId] = guest.id;
+  }
   await writeState(state);
 
   return {
+    alreadyClaimed: false as const,
     guest,
     totalCount: state.vipCount + state.standardCount,
     vipCount: state.vipCount,
@@ -254,18 +292,32 @@ export async function addLantern(name: string, wish: string) {
   return { lantern, lanterns: state.lanterns.slice(0, 24) };
 }
 
-export async function getReactions(): Promise<ReactionCounts> {
+export async function getReactionsPayload(): Promise<{
+  reactions: ReactionCounts;
+  batashCount: number;
+}> {
   const state = await readState();
-  return { ...state.reactions };
+  return {
+    reactions: { ...state.reactions },
+    batashCount: state.batashCount,
+  };
 }
 
-export async function incrementReaction(key: string): Promise<ReactionCounts> {
+export async function incrementReaction(key: string): Promise<{
+  reactions: ReactionCounts;
+  batashCount: number;
+}> {
+  const state = await readState();
+  if (key === 'batash') {
+    state.batashCount = (state.batashCount || DEFAULT_BATASH_COUNT) + 1;
+    await writeState(state);
+    return { reactions: { ...state.reactions }, batashCount: state.batashCount };
+  }
   if (!VALID_REACTIONS.has(key as ReactionKey)) {
     throw new Error('Invalid reaction key.');
   }
   const typedKey = key as ReactionKey;
-  const state = await readState();
   state.reactions[typedKey] = (state.reactions[typedKey] || 0) + 1;
   await writeState(state);
-  return { ...state.reactions };
+  return { reactions: { ...state.reactions }, batashCount: state.batashCount };
 }

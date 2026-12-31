@@ -8,6 +8,8 @@ export type PartyRole =
 
 export type PassTier = 'standard' | 'aiub-vip';
 
+export type PassFormat = 'ticket' | 'story';
+
 export type BbqStageId =
   | 'marinating'
   | 'grilling'
@@ -59,6 +61,7 @@ export interface GuestsResponse {
   vipCount: number;
   nextVipCode: string;
   nextStandardCode: string;
+  myPass?: GuestEntry | null;
   storageMode: 'kv' | 'local';
   serverNowUtc: string;
 }
@@ -105,3 +108,5 @@ export const DEFAULT_REACTIONS: ReactionCounts = {
   vibe: 84,
   drinks: 67,
 };
+
+export const DEFAULT_BATASH_COUNT = 1248;

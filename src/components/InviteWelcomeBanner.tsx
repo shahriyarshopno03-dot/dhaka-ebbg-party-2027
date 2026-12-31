@@ -27,7 +27,7 @@ export function InviteWelcomeBanner({ inviterName, onDismiss }: InviteWelcomeBan
 
         <div className="flex items-center gap-2">
           <a
-            href="#join"
+            href="#top"
             className="inline-flex items-center gap-1 rounded-full bg-ember px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-[#160B04] transition hover:brightness-110"
           >
             Claim pass

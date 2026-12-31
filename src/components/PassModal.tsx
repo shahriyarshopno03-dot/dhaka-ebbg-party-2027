@@ -12,8 +12,9 @@ import {
   Utensils,
   Sparkles,
   Link2,
+  Lock,
 } from 'lucide-react';
-import type { FortuneResult, GuestEntry, PlateConfig } from '@/lib/types';
+import type { FortuneResult, GuestEntry, PassFormat, PlateConfig } from '@/lib/types';
 import {
   renderAiubVipPassPng,
   renderFortuneCardPng,
@@ -33,10 +34,18 @@ interface PassModalProps {
 }
 
 export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
+  const [format, setFormat] = useState<PassFormat>('ticket');
   const [pngUrl, setPngUrl] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [sharedOk, setSharedOk] = useState(false);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+
+  useEffect(() => {
+    if (target?.kind === 'guest') {
+      setFormat('ticket');
+    }
+  }, [target]);
 
   const personalInviteUrl =
     target?.kind === 'guest' && target.guest.name.trim()
@@ -68,8 +77,8 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
         if (target.kind === 'guest') {
           dataUrl =
             target.guest.tier === 'aiub-vip'
-              ? await renderAiubVipPassPng(target.guest, hostLabel)
-              : await renderStandardPassPng(target.guest, hostLabel);
+              ? await renderAiubVipPassPng(target.guest, hostLabel, personalInviteUrl, format)
+              : await renderStandardPassPng(target.guest, hostLabel, personalInviteUrl, format);
         } else if (target.kind === 'plate') {
           dataUrl = await renderPlateCardPng(target.plate, target.guestName, hostLabel);
         } else {
@@ -87,7 +96,7 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
     return () => {
       cancelled = true;
     };
-  }, [target, inviteUrl]);
+  }, [target, inviteUrl, personalInviteUrl, format]);
 
   if (!target) return null;
 
@@ -97,7 +106,7 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
       ? 'Dhaka-EBBQ-2027-Plate-Receipt.png'
       : target.kind === 'fortune'
         ? 'Dhaka-EBBQ-2027-Fortune.png'
-        : `${target.guest.passCode}-EBBQ-2027.png`;
+        : `${target.guest.passCode}-${format === 'story' ? 'IG-Story' : 'Pass'}.png`;
 
   const handleDownload = () => {
     if (!pngUrl) return;
@@ -116,8 +125,8 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
         : target.kind === 'fortune'
           ? `My 2027 Dhaka E-BBQ Fortune: "${target.fortune.title}" (${target.fortune.luckScore}% Luck)! Crack yours: ${personalInviteUrl}`
           : isVip
-            ? `Just unlocked my exclusive ${target.guest.passCode} AIUB VIP Pass for Dhaka E-BBQ Party 2027! Join me via my invite: ${personalInviteUrl}`
-            : `I joined Dhaka E-BBQ Party 2027 (#${target.guest.passCode})! Claim your free rooftop pass via my invite: ${personalInviteUrl}`;
+            ? `Just unlocked my exclusive ${target.guest.passCode} AIUB VIP Pass for Dhaka E-BBQ Party 2027! Scan my QR or join: ${personalInviteUrl}`
+            : `I joined Dhaka E-BBQ Party 2027 (#${target.guest.passCode})! Claim your official rooftop pass: ${personalInviteUrl}`;
 
     try {
       if (navigator.share) {
@@ -131,7 +140,7 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
         return;
       }
     } catch {
-      // Fall through to clipboard
+      // fall through
     }
 
     try {
@@ -141,6 +150,13 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
     } catch {
       // ignore
     }
+  };
+
+  const onMouseMoveCard = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width - 0.5;
+    const py = (e.clientY - rect.top) / rect.height - 0.5;
+    setTilt({ rx: -py * 8, ry: px * 10 });
   };
 
   return (
@@ -155,11 +171,12 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
       <div
         className={`max-h-[94vh] w-full max-w-md overflow-y-auto rounded-3xl border p-4 shadow-2xl sm:p-5 ${
           isVip
-            ? 'border-gold-foil/70 bg-[#0A0C14] shadow-[0_0_50px_rgba(232,186,76,0.22)]'
+            ? 'border-gold-foil/70 bg-[#0A0C14] shadow-[0_0_55px_rgba(232,186,76,0.22)]'
             : 'border-white/15 bg-charcoal'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Header */}
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {target.kind === 'plate' ? (
@@ -181,8 +198,8 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
                 : target.kind === 'fortune'
                   ? '2027 Fortune Story Card'
                   : isVip
-                    ? 'AIUB VIP Pass Unlocked!'
-                    : "You've Got Your Pass!"}
+                    ? 'AIUB VIP Pass'
+                    : 'Your Official Pass'}
             </h3>
           </div>
           <button
@@ -195,12 +212,62 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
           </button>
         </div>
 
-        {/* Rendered Retina PNG Image directly visible for long-press saving in Messenger / IG */}
-        <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-night">
+        {/* Locked badge + Format Switcher for guest passes */}
+        {target.kind === 'guest' && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300">
+              <Lock className="h-3 w-3" />
+              Locked Official Pass
+            </span>
+            <div className="inline-flex rounded-full border border-white/12 bg-night p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setFormat('ticket')}
+                className={`rounded-full px-3 py-1 transition ${
+                  format === 'ticket'
+                    ? isVip
+                      ? 'bg-gold text-[#140E02]'
+                      : 'bg-ember text-[#160B04]'
+                    : 'text-slateMuted hover:text-cream'
+                }`}
+              >
+                Ticket (3:4)
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormat('story')}
+                className={`rounded-full px-3 py-1 transition ${
+                  format === 'story'
+                    ? isVip
+                      ? 'bg-gold text-[#140E02]'
+                      : 'bg-ember text-[#160B04]'
+                    : 'text-slateMuted hover:text-cream'
+                }`}
+              >
+                IG Story (9:16)
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Interactive 3D Hover Tilt wrapper around real <img> (long-press safe!) */}
+        <div
+          className="relative overflow-hidden rounded-2xl border border-white/10 bg-night"
+          onMouseMove={onMouseMoveCard}
+          onMouseLeave={() => setTilt({ rx: 0, ry: 0 })}
+          style={{
+            transform: `perspective(900px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+            transition: 'transform 0.18s ease-out',
+          }}
+        >
           {loading && (
-            <div className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-2 text-slateMuted">
+            <div
+              className={`flex w-full flex-col items-center justify-center gap-2 text-slateMuted ${
+                format === 'story' && target.kind === 'guest' ? 'aspect-[9/16]' : 'aspect-[3/4]'
+              }`}
+            >
               <Loader2 className="h-7 w-7 animate-spin text-gold" />
-              <span className="text-xs font-semibold">Rendering crisp Retina PNG…</span>
+              <span className="text-xs font-semibold">Rendering collector PNG…</span>
             </div>
           )}
           {error && (
@@ -211,13 +278,13 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
           {!loading && !error && pngUrl && (
             <img
               src={pngUrl}
-              alt="Downloadable Dhaka E-BBQ 2027 card"
-              className="block h-auto w-full select-auto rounded-2xl"
+              alt="Downloadable Dhaka E-BBQ 2027 collector pass"
+              className="mx-auto block h-auto max-h-[58vh] w-auto max-w-full select-auto rounded-2xl object-contain"
             />
           )}
         </div>
 
-        {/* Personalized invite link preview pill for claimed passes */}
+        {/* Personalized invite link preview pill */}
         {target.kind === 'guest' && (
           <div className="mt-3 flex items-center gap-2 rounded-xl border border-white/10 bg-night/85 px-3 py-2 text-[11px]">
             <Link2 className="h-3.5 w-3.5 shrink-0 text-gold" />
@@ -235,7 +302,7 @@ export function PassModal({ target, inviteUrl, onClose }: PassModalProps) {
             } flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-extrabold uppercase tracking-wide disabled:opacity-50`}
           >
             <Download className="h-4 w-4" />
-            Download PNG
+            Download {target.kind === 'guest' && format === 'story' ? 'Story PNG' : 'PNG'}
           </button>
 
           <button

@@ -11,6 +11,7 @@ import {
   X,
   Lock,
   ArrowDown,
+  CalendarPlus,
 } from 'lucide-react';
 import {
   BBQ_PROCESS_STAGES,
@@ -22,6 +23,8 @@ import { audioEngine } from '@/lib/audio-engine';
 
 interface InteractiveGrillSectionProps {
   nowMs: number;
+  batashCount: number;
+  onBatash: () => void;
   onHeatChange?: (ratio: number) => void;
 }
 
@@ -30,16 +33,56 @@ interface FloatingFeedback {
   text: string;
 }
 
-export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGrillSectionProps) {
+function downloadIcsReminder() {
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Dhaka E-BBQ 2027//EN',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    'UID:dhaka-ebbg-2027@rooftop',
+    'DTSTAMP:20261231T100000Z',
+    'DTSTART:20261231T170000Z',
+    'DTEND:20261231T183000Z',
+    'SUMMARY:Dhaka E-BBQ Party 2027 (Grilling & Midnight Fireworks)',
+    'DESCRIPTION:Grilling starts at 11:00 PM Dhaka Time! Midnight 2027 fireworks & hot BBQ chicken + paratha.',
+    'BEGIN:VALARM',
+    'TRIGGER:-PT15M',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:Dhaka E-BBQ Party 2027 starts in 15 minutes!',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'Dhaka-EBBQ-2027-Reminder.ics';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export function InteractiveGrillSection({
+  nowMs,
+  batashCount,
+  onBatash,
+  onHeatChange,
+}: InteractiveGrillSectionProps) {
   const activeStage = getActiveStage(nowMs);
   const [heat, setHeat] = useState(215);
   const [glaze, setGlaze] = useState(28);
   const [flips, setFlips] = useState(0);
+  const [combo, setCombo] = useState(0);
   const [isFlipping, setIsFlipping] = useState(false);
   const [sparkBurst, setSparkBurst] = useState(0);
   const [smokeBurst, setSmokeBurst] = useState(0);
   const [feedbacks, setFeedbacks] = useState<FloatingFeedback[]>([]);
   const [showProcessModal, setShowProcessModal] = useState(false);
+  const [reminderSaved, setReminderSaved] = useState(false);
 
   const pushFeedback = (text: string) => {
     const id = Date.now() + Math.random();
@@ -51,15 +94,25 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
 
   const handleFan = () => {
     const next = Math.min(340, heat + 18);
+    const nextCombo = combo + 1;
     setHeat(next);
+    setCombo(nextCombo);
     setSparkBurst((c) => c + 1);
+    onBatash();
     onHeatChange?.((next - 160) / 180);
     audioEngine.playFanWhoosh();
-    pushFeedback('বাতাস লাগলো! +18°C 🔥');
+    if (next >= 340) {
+      pushFeedback('চূলা ফুল লাল! MAX 340°C 🔥');
+    } else if (nextCombo >= 5) {
+      pushFeedback(`x${nextCombo} ফায়ার কম্বো! +18°C 🔥`);
+    } else {
+      pushFeedback('বাতাস লাগলো! +18°C 🔥');
+    }
   };
 
   const handleFlip = () => {
     setFlips((c) => c + 1);
+    setCombo((c) => c + 1);
     setIsFlipping(true);
     setSmokeBurst((c) => c + 1);
     audioEngine.playFlipSizzle();
@@ -69,10 +122,17 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
 
   const handleGlaze = () => {
     setGlaze((g) => Math.min(100, g + 16));
+    setCombo((c) => c + 1);
     setSmokeBurst((c) => c + 1);
     setSparkBurst((c) => c + 1);
     audioEngine.playGlazeBrush();
     pushFeedback('নাগা গ্লেজ! +16% 🌶️');
+  };
+
+  const handleReminder = () => {
+    downloadIcsReminder();
+    setReminderSaved(true);
+    setTimeout(() => setReminderSaved(false), 2400);
   };
 
   const heatPercent = Math.max(12, Math.min(100, ((heat - 140) / 200) * 100));
@@ -80,10 +140,10 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
   return (
     <section id="grill" className="mx-auto max-w-[1220px] px-4 py-8 sm:px-6 sm:py-10">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Refined Live Kitchen Bento Card */}
+        {/* Left: Live Kitchen Bento Card */}
         <div className="studio-card flex flex-col justify-between p-5 sm:p-7 lg:col-span-7">
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
                 <ChefHat className="h-5 w-5 text-ember" />
                 <h2 className="text-2xl font-extrabold tracking-tight text-cream sm:text-[1.7rem]">
@@ -94,19 +154,35 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
                   Live
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowProcessModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-night/80 px-3.5 py-1.5 text-xs font-bold text-cream/90 transition hover:border-gold/50 hover:text-gold-light"
-              >
-                <BookOpen className="h-3.5 w-3.5 text-gold" />
-                4-Stage Process
-              </button>
+
+              <div className="flex items-center gap-2">
+                <span className="tabular-nums inline-flex items-center gap-1 rounded-full border border-gold/25 bg-gold/10 px-2.5 py-1 font-mono text-[10px] font-bold text-gold-light">
+                  🌀 {batashCount.toLocaleString()} Batash
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowProcessModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-night/80 px-3 py-1 text-[11px] font-bold text-cream/90 transition hover:border-gold/50 hover:text-gold-light"
+                >
+                  <BookOpen className="h-3.5 w-3.5 text-gold" />
+                  4 Stages
+                </button>
+              </div>
             </div>
 
-            {/* Interactive Grill Visual */}
+            {/* Clickable Interactive Grill Visual */}
             <div
-              className={`relative mt-5 overflow-hidden rounded-2xl border border-white/10 bg-night ${
+              role="button"
+              tabIndex={0}
+              aria-label="Tap grill to fan the charcoal"
+              onClick={handleFan}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleFan();
+                }
+              }}
+              className={`relative mt-5 cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-night transition active:scale-[0.99] ${
                 isFlipping ? 'animate-shake-flip' : ''
               }`}
             >
@@ -119,7 +195,6 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
                 }}
               />
 
-              {/* Heat-reactive ember glow */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 transition-opacity duration-300"
@@ -130,7 +205,6 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
                 }}
               />
 
-              {/* Spark bursts */}
               {sparkBurst > 0 && (
                 <div
                   key={`spark-${sparkBurst}`}
@@ -147,7 +221,6 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
                 </div>
               )}
 
-              {/* Smoke plumes */}
               {smokeBurst > 0 && (
                 <div
                   key={`smoke-${smokeBurst}`}
@@ -164,8 +237,17 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
                 </div>
               )}
 
-              {/* Bug Fix #1: Crisp bundled Bangla font toast — ZERO tofu boxes */}
-              <div className="pointer-events-none absolute inset-x-4 top-4 flex flex-col items-end gap-2">
+              {/* Combo Streak Pill */}
+              {combo >= 3 && (
+                <div className="pointer-events-none absolute left-3.5 top-3.5">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-ember px-2.5 py-1 font-mono text-[11px] font-black uppercase text-[#160B04] shadow-lg">
+                    x{combo} {combo >= 10 ? 'GRILL GOD' : combo >= 5 ? 'FIRE!' : 'COMBO'}
+                  </span>
+                </div>
+              )}
+
+              {/* Crisp Bangla Feedback Toasts */}
+              <div className="pointer-events-none absolute inset-x-4 top-3.5 flex flex-col items-end gap-2">
                 {feedbacks.map((fb) => (
                   <span
                     key={fb.id}
@@ -176,11 +258,10 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
                 ))}
               </div>
 
-              {/* Clean bottom stage caption */}
               <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 bg-gradient-to-t from-[#0A0E1C] via-[#0A0E1C]/75 to-transparent p-4">
                 <div>
                   <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-gold">
-                    {activeStage.timeLabel}
+                    {activeStage.timeLabel} • Tap grill to fan
                   </span>
                   <h3 className="text-lg font-extrabold text-cream sm:text-xl">
                     {activeStage.title}
@@ -192,7 +273,6 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
               </div>
             </div>
 
-            {/* Clean inline meters (less boxed clutter!) */}
             <div className="mt-5 grid grid-cols-3 gap-4 border-b border-white/[0.08] pb-4">
               <div>
                 <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slateMuted">
@@ -231,7 +311,6 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
             </div>
           </div>
 
-          {/* 3 Tactile Grill Action Buttons */}
           <div className="mt-4 grid grid-cols-3 gap-2.5">
             <button
               type="button"
@@ -267,7 +346,7 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
           </div>
         </div>
 
-        {/* Right: Sleek Vertical Party Schedule Timeline */}
+        {/* Right: Vertical Party Schedule + 1-Tap .ics Calendar Reminder */}
         <div
           id="schedule"
           className="studio-card flex flex-col justify-between p-5 sm:p-7 lg:col-span-5"
@@ -288,7 +367,6 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
               31 Dec 2026 – 1 Jan 2027 • Dhaka time (UTC+6)
             </p>
 
-            {/* Vertical connected timeline */}
             <ol className="relative mt-6 space-y-5 pl-6">
               <span
                 aria-hidden="true"
@@ -333,21 +411,32 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
             </ol>
           </div>
 
-          <a
-            href="#drops"
-            className="mt-7 flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-night/80 px-4 py-3.5 transition hover:border-gold/40"
-          >
-            <div className="flex items-center gap-3">
-              <Lock className="h-4 w-4 shrink-0 text-gold" />
-              <div>
-                <div className="text-xs font-bold text-cream">First surprise drops at 11 PM</div>
-                <div className="text-[11px] text-slateMuted">
-                  5 sealed experiences auto-unlock on Dhaka time.
+          <div className="mt-7 space-y-2.5">
+            <button
+              type="button"
+              onClick={handleReminder}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-gold/40 bg-gold/10 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-gold-light transition hover:bg-gold/20"
+            >
+              <CalendarPlus className="h-4 w-4 text-gold" />
+              {reminderSaved ? 'Calendar Reminder Saved (.ics)!' : 'Remind Me at 11 PM (.ics)'}
+            </button>
+
+            <a
+              href="#drops"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-night/80 px-4 py-3 transition hover:border-gold/40"
+            >
+              <div className="flex items-center gap-3">
+                <Lock className="h-4 w-4 shrink-0 text-gold" />
+                <div>
+                  <div className="text-xs font-bold text-cream">First surprise drops at 11 PM</div>
+                  <div className="text-[11px] text-slateMuted">
+                    5 sealed drops auto-unlock on Dhaka time.
+                  </div>
                 </div>
               </div>
-            </div>
-            <ArrowDown className="h-4 w-4 shrink-0 text-gold" />
-          </a>
+              <ArrowDown className="h-4 w-4 shrink-0 text-gold" />
+            </a>
+          </div>
         </div>
       </div>
 

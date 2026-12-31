@@ -1,7 +1,16 @@
-import type { FortuneResult, GuestEntry, PlateConfig } from './types';
+import QRCode from 'qrcode';
+import type { FortuneResult, GuestEntry, PassFormat, PlateConfig } from './types';
 
 const PASS_W = 1080;
 const PASS_H = 1440;
+const STORY_W = 1080;
+const STORY_H = 1920;
+
+const DISPLAY_FONT = `'Barlow Condensed', Impact, sans-serif`;
+const BODY_FONT = `'Outfit', 'Hind Siliguri', system-ui, sans-serif`;
+const BANGLA_FONT = `'Hind Siliguri', 'Outfit', system-ui, sans-serif`;
+const FUN_FONT = `'Permanent Marker', cursive`;
+const MONO_FONT = `'JetBrains Mono', ui-monospace, monospace`;
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -21,6 +30,24 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.onerror = () => reject(new Error(`Failed to load ${src}`));
     img.src = src;
   });
+}
+
+async function generateQrCanvas(
+  url: string,
+  darkColor: string,
+  lightColor: string
+): Promise<HTMLCanvasElement> {
+  const c = document.createElement('canvas');
+  await QRCode.toCanvas(c, url, {
+    width: 220,
+    margin: 1,
+    errorCorrectionLevel: 'M',
+    color: {
+      dark: darkColor,
+      light: lightColor,
+    },
+  });
+  return c;
 }
 
 function drawRoundedRect(
@@ -113,12 +140,49 @@ function drawCoverImage(
   ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 
+function drawOfficialSeal(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  strokeColor: string,
+  topText: string,
+  centerText: string,
+  bottomText: string,
+  alpha = 0.14
+) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.22);
+  ctx.strokeStyle = strokeColor;
+  ctx.fillStyle = strokeColor;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius - 14, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.font = `800 13px ${BODY_FONT}`;
+  ctx.fillText(topText, 0, -28);
+  ctx.font = `900 34px ${DISPLAY_FONT}`;
+  ctx.fillText(centerText, 0, 10);
+  ctx.font = `800 13px ${BODY_FONT}`;
+  ctx.fillText(bottomText, 0, 38);
+  ctx.restore();
+}
+
 const PASS_SCHEDULE: [string, string][] = [
-  ['11:00 PM', 'Entry closes & grilling begins'],
-  ['11:30 PM', 'Brushing spicy naga glaze'],
-  ['12:00 AM', 'New Year 2027 fireworks'],
+  ['11:00 PM', 'Grilling begins'],
+  ['11:30 PM', 'Spicy naga glaze'],
+  ['12:00 AM', '2027 fireworks'],
   ['12:10 AM', 'Plating begins'],
-  ['12:20 AM', 'BBQ chicken & paratha served'],
+  ['12:20 AM', 'BBQ & paratha served'],
 ];
 
 async function waitForFonts() {
@@ -131,15 +195,112 @@ async function waitForFonts() {
   }
 }
 
-const DISPLAY_FONT = `'Barlow Condensed', Impact, sans-serif`;
-const BODY_FONT = `'Outfit', 'Hind Siliguri', system-ui, sans-serif`;
-const BANGLA_FONT = `'Hind Siliguri', 'Outfit', system-ui, sans-serif`;
-const FUN_FONT = `'Permanent Marker', cursive`;
-const MONO_FONT = `'JetBrains Mono', ui-monospace, monospace`;
+function wrapInStoryFrame(
+  ticketCanvas: HTMLCanvasElement,
+  isVip: boolean,
+  hostLabel: string
+): string {
+  const story = document.createElement('canvas');
+  story.width = STORY_W;
+  story.height = STORY_H;
+  const ctx = story.getContext('2d');
+  if (!ctx) return ticketCanvas.toDataURL('image/png', 1.0);
+
+  const bg = ctx.createLinearGradient(0, 0, 0, STORY_H);
+  if (isVip) {
+    bg.addColorStop(0, '#07080F');
+    bg.addColorStop(0.5, '#13100A');
+    bg.addColorStop(1, '#06070B');
+  } else {
+    bg.addColorStop(0, '#090D1D');
+    bg.addColorStop(0.5, '#141729');
+    bg.addColorStop(1, '#090C18');
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, STORY_W, STORY_H);
+
+  // Atmospheric radial halo
+  const halo = ctx.createRadialGradient(STORY_W / 2, 920, 80, STORY_W / 2, 920, 740);
+  halo.addColorStop(0, isVip ? 'rgba(232,186,76,0.28)' : 'rgba(255,105,45,0.26)');
+  halo.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, STORY_W, STORY_H);
+
+  // Scattered subtle golden bokeh embers
+  for (let i = 0; i < 36; i++) {
+    const px = ((i * 197) % (STORY_W - 80)) + 40;
+    const py = ((i * 313) % (STORY_H - 80)) + 40;
+    const r = 2 + (i % 5);
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fillStyle =
+      i % 2 === 0
+        ? `rgba(255,202,98,${0.12 + (i % 3) * 0.09})`
+        : `rgba(255,105,45,${0.12 + (i % 3) * 0.07})`;
+    ctx.fill();
+  }
+
+  // Story Top Headline
+  ctx.textAlign = 'center';
+  ctx.fillStyle = isVip ? '#FCEAB0' : '#FFCA62';
+  ctx.font = `800 26px ${BODY_FONT}`;
+  ctx.fillText(
+    isVip ? '★  AIUB EXCLUSIVE ACCESS  ★' : '31 DEC 2026  •  DHAKA ROOFTOP',
+    STORY_W / 2,
+    132
+  );
+  ctx.fillStyle = isVip ? '#FFF2C6' : '#FFF2D7';
+  ctx.font = `900 76px ${DISPLAY_FONT}`;
+  ctx.fillText(
+    isVip ? 'AIUB VIP UNLOCKED!' : "I'M GOING TO E-BBQ 2027",
+    STORY_W / 2,
+    214
+  );
+
+  // Centered Collector's Ticket with rich drop shadow
+  const tw = 930;
+  const th = Math.round((tw / PASS_W) * PASS_H);
+  const tx = (STORY_W - tw) / 2;
+  const ty = 266;
+
+  ctx.save();
+  ctx.shadowColor = isVip ? 'rgba(232,186,76,0.32)' : 'rgba(0,0,0,0.65)';
+  ctx.shadowBlur = 48;
+  ctx.shadowOffsetY = 20;
+  drawRoundedRect(ctx, tx, ty, tw, th, 36);
+  ctx.fillStyle = '#090B12';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  drawRoundedRect(ctx, tx, ty, tw, th, 36);
+  ctx.clip();
+  ctx.drawImage(ticketCanvas, tx, ty, tw, th);
+  ctx.restore();
+
+  // Story Footer CTA
+  ctx.textAlign = 'center';
+  ctx.fillStyle = isVip ? '#FCEAB0' : '#FFF2D7';
+  ctx.font = `800 28px ${BODY_FONT}`;
+  ctx.fillText('SCAN THE QR OR VISIT TO JOIN TONIGHT', STORY_W / 2, 1658);
+
+  const urlSize = fitTextSize(ctx, hostLabel, STORY_W - 140, 44, 24, '700', MONO_FONT);
+  ctx.font = `700 ${urlSize}px ${MONO_FONT}`;
+  ctx.fillStyle = isVip ? '#FFCA62' : '#FF692D';
+  ctx.fillText(hostLabel, STORY_W / 2, 1720);
+
+  ctx.fillStyle = 'rgba(255,242,215,0.55)';
+  ctx.font = `600 21px ${BANGLA_FONT}`;
+  ctx.fillText('শুভ নববর্ষ ২০২৭ — চলে এসো ছাদে! 🔥', STORY_W / 2, 1784);
+
+  return story.toDataURL('image/png', 1.0);
+}
 
 export async function renderStandardPassPng(
   guest: GuestEntry,
-  inviteHost: string
+  inviteHost: string,
+  inviteFullUrl?: string,
+  format: PassFormat = 'ticket'
 ): Promise<string> {
   await waitForFonts();
   const canvas = document.createElement('canvas');
@@ -157,17 +318,26 @@ export async function renderStandardPassPng(
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, PASS_W, 760);
 
-  const cardX = 52;
-  const cardY = 56;
-  const cardW = PASS_W - 104;
-  const cardH = PASS_H - 112;
-  const headerH = 490;
-  const footerH = 148;
+  const cardX = 50;
+  const cardY = 52;
+  const cardW = PASS_W - 100;
+  const cardH = PASS_H - 104;
+  const headerH = 472;
+  const footerH = 140;
+
+  // Crisp subtle ember outer rim
+  ctx.save();
+  drawRoundedRect(ctx, cardX - 3, cardY - 3, cardW + 6, cardH + 6, 36);
+  ctx.strokeStyle = 'rgba(255,105,45,0.45)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.restore();
 
   ctx.save();
   drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 34);
   ctx.clip();
 
+  // Header illustration
   ctx.fillStyle = '#0C1326';
   ctx.fillRect(cardX, cardY, cardW, headerH);
   try {
@@ -177,96 +347,130 @@ export async function renderStandardPassPng(
     // Fallback gradient
   }
 
-  const scrim = ctx.createLinearGradient(cardX, 0, cardX + cardW * 0.62, 0);
+  const scrim = ctx.createLinearGradient(cardX, 0, cardX + cardW * 0.64, 0);
   scrim.addColorStop(0, '#0B1224');
-  scrim.addColorStop(0.68, 'rgba(11,18,36,0.92)');
+  scrim.addColorStop(0.66, 'rgba(11,18,36,0.92)');
   scrim.addColorStop(1, 'rgba(11,18,36,0)');
   ctx.fillStyle = scrim;
   ctx.fillRect(cardX, cardY, cardW, headerH);
 
+  // Registration bracket
+  ctx.strokeStyle = 'rgba(255,202,98,0.65)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(cardX + 36, cardY + 72);
+  ctx.lineTo(cardX + 36, cardY + 36);
+  ctx.lineTo(cardX + 72, cardY + 36);
+  ctx.stroke();
+
   ctx.fillStyle = '#FFCA62';
-  ctx.font = `700 21px ${BODY_FONT}`;
-  ctx.fillText('DHAKA ROOFTOP  •  NEW YEAR 2027', cardX + 48, cardY + 84);
+  ctx.font = `700 20px ${BODY_FONT}`;
+  ctx.fillText('DHAKA ROOFTOP  •  NEW YEAR’S EVE', cardX + 48, cardY + 84);
 
-  ctx.font = `900 120px ${DISPLAY_FONT}`;
+  ctx.font = `900 116px ${DISPLAY_FONT}`;
   ctx.fillStyle = '#7A2917';
-  ctx.fillText('E-BBQ', cardX + 52, cardY + 206);
+  ctx.fillText('E-BBQ', cardX + 52, cardY + 196);
   ctx.fillStyle = '#FFF2D7';
-  ctx.fillText('E-BBQ', cardX + 46, cardY + 198);
+  ctx.fillText('E-BBQ', cardX + 46, cardY + 188);
 
-  ctx.font = `900 76px ${DISPLAY_FONT}`;
+  ctx.font = `900 72px ${DISPLAY_FONT}`;
   ctx.fillStyle = '#FF692D';
-  ctx.fillText('PARTY PASS', cardX + 46, cardY + 278);
+  ctx.fillText('PARTY', cardX + 46, cardY + 266);
+
+  ctx.font = `400 46px ${FUN_FONT}`;
+  ctx.fillStyle = '#FFCA62';
+  ctx.fillText('2027', cardX + 272, cardY + 264);
 
   ctx.fillStyle = '#FFF2D7';
-  ctx.font = `700 23px ${BODY_FONT}`;
-  ctx.fillText('31 DEC 2026 – 1 JAN 2027', cardX + 48, cardY + 332);
+  ctx.font = `700 22px ${BODY_FONT}`;
+  ctx.fillText('31 DEC 2026 – 1 JAN 2027  •  DHAKA', cardX + 48, cardY + 318);
 
-  drawRoundedRect(ctx, cardX + 48, cardY + 372, 232, 52, 12);
-  ctx.fillStyle = 'rgba(255,105,45,0.2)';
+  drawRoundedRect(ctx, cardX + 48, cardY + 356, 232, 52, 12);
+  ctx.fillStyle = 'rgba(255,105,45,0.22)';
   ctx.fill();
   ctx.strokeStyle = '#FF692D';
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.fillStyle = '#FFD8B5';
   ctx.font = `700 24px ${MONO_FONT}`;
-  ctx.fillText(`#${guest.passCode}`, cardX + 74, cardY + 406);
+  ctx.fillText(`#${guest.passCode}`, cardX + 74, cardY + 390);
 
   ctx.fillStyle = '#FF692D';
   ctx.fillRect(cardX, cardY + headerH, cardW, 10);
 
+  // Warm tactile parchment body
   const bodyY = cardY + headerH + 10;
   const bodyH = cardH - headerH - 10 - footerH;
-  ctx.fillStyle = '#FFF2D7';
+  ctx.fillStyle = '#FDF2D8';
   ctx.fillRect(cardX, bodyY, cardW, bodyH);
 
-  ctx.fillStyle = '#6E5A47';
-  ctx.font = `700 21px ${BODY_FONT}`;
-  ctx.fillText('GUEST NAME', cardX + 52, bodyY + 60);
+  // Fine horizontal parchment grain
+  ctx.fillStyle = 'rgba(130, 96, 56, 0.045)';
+  for (let ly = bodyY + 12; ly < bodyY + bodyH; ly += 14) {
+    ctx.fillRect(cardX, ly, cardW, 1.5);
+  }
+
+  // Official ink stamp watermark
+  drawOfficialSeal(
+    ctx,
+    cardX + cardW - 150,
+    bodyY + 148,
+    78,
+    '#B83D12',
+    'DHAKA ROOFTOP',
+    '2027',
+    'VERIFIED PASS',
+    0.16
+  );
+
+  ctx.fillStyle = '#735C44';
+  ctx.font = `700 20px ${BODY_FONT}`;
+  ctx.fillText('OFFICIAL GUEST PASS', cardX + 52, bodyY + 54);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = '#B83D12';
-  ctx.font = `800 21px ${BODY_FONT}`;
-  ctx.fillText('ENTRY CONFIRMED  ✓', cardX + cardW - 52, bodyY + 60);
+  ctx.font = `800 20px ${BODY_FONT}`;
+  ctx.fillText('ENTRY CONFIRMED  ✓', cardX + cardW - 52, bodyY + 54);
   ctx.textAlign = 'left';
 
-  const nameSize = fitTextSize(ctx, guest.name, cardW - 104, 72, 34, '800', BODY_FONT);
+  const nameSize = fitTextSize(ctx, guest.name, cardW - 220, 72, 34, '800', BODY_FONT);
   ctx.fillStyle = '#0A0E1C';
   ctx.font = `800 ${nameSize}px ${BODY_FONT}`;
-  ctx.fillText(guest.name, cardX + 52, bodyY + 136);
+  ctx.fillText(guest.name, cardX + 52, bodyY + 130);
 
-  const pillY = bodyY + 162;
-  ctx.font = `700 21px ${BODY_FONT}`;
+  const pillY = bodyY + 158;
+  ctx.font = `700 20px ${BODY_FONT}`;
   const roleLabel = guest.role.toUpperCase();
-  const roleW = ctx.measureText(roleLabel).width + 44;
-  drawRoundedRect(ctx, cardX + 52, pillY, roleW, 44, 22);
+  const roleW = ctx.measureText(roleLabel).width + 42;
+  drawRoundedRect(ctx, cardX + 52, pillY, roleW, 42, 21);
   ctx.fillStyle = '#0A0E1C';
   ctx.fill();
   ctx.fillStyle = '#FFCA62';
-  ctx.fillText(roleLabel, cardX + 74, pillY + 30);
+  ctx.fillText(roleLabel, cardX + 73, pillY + 28);
 
   ctx.fillStyle = '#4A3F35';
   ctx.font = `600 22px ${BODY_FONT}`;
-  const locX = cardX + 52 + roleW + 20;
+  const locX = cardX + 52 + roleW + 18;
   const locMax = cardX + cardW - 52 - locX;
   const locText = guest.location.length > 26 ? `${guest.location.slice(0, 25)}…` : guest.location;
   if (locMax > 80) {
-    ctx.fillText(`•  ${locText}`, locX, pillY + 30);
+    ctx.fillText(`•  ${locText}`, locX, pillY + 29);
   }
 
-  let tearY = bodyY + 286;
+  let tearY = bodyY + 276;
   if (guest.shoutout) {
     ctx.font = `600 21px ${BANGLA_FONT}`;
     const lines = wrapTextLines(ctx, `“${guest.shoutout}”`, cardW - 104, 2);
-    ctx.fillStyle = '#5E4B3B';
+    ctx.fillStyle = '#5B4634';
     lines.forEach((line, idx) => {
-      ctx.fillText(line, cardX + 52, bodyY + 244 + idx * 30);
+      ctx.fillText(line, cardX + 52, bodyY + 236 + idx * 29);
     });
-    tearY = bodyY + 300 + (lines.length > 1 ? 18 : 0);
+    tearY = bodyY + 286 + (lines.length > 1 ? 16 : 0);
   }
 
+  // Dashed perforation tear line
   ctx.save();
-  ctx.strokeStyle = '#C9B596';
+  ctx.strokeStyle = '#C9B18F';
   ctx.lineWidth = 4;
   ctx.setLineDash([14, 12]);
   ctx.beginPath();
@@ -275,44 +479,89 @@ export async function renderStandardPassPng(
   ctx.stroke();
   ctx.restore();
 
-  const schedY = tearY + 54;
+  // Left: Connected vertical timeline schedule
+  const schedY = tearY + 52;
   ctx.fillStyle = '#0A0E1C';
-  ctx.font = `800 32px ${DISPLAY_FONT}`;
+  ctx.font = `800 30px ${DISPLAY_FONT}`;
   ctx.fillText('31 DEC 2026  /  1 JAN 2027', cardX + 52, schedY);
 
-  ctx.textAlign = 'right';
   ctx.fillStyle = '#B83D12';
-  ctx.font = `700 20px ${BODY_FONT}`;
-  ctx.fillText('DHAKA TIME (UTC+6)', cardX + cardW - 52, schedY);
-  ctx.textAlign = 'left';
+  ctx.font = `700 18px ${BODY_FONT}`;
+  ctx.fillText('DHAKA TIME (UTC+6)', cardX + 52, schedY + 28);
+
+  const lineTop = schedY + 62;
+  const lineStep = 48;
+  ctx.strokeStyle = 'rgba(200,75,24,0.32)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(cardX + 62, lineTop);
+  ctx.lineTo(cardX + 62, lineTop + (PASS_SCHEDULE.length - 1) * lineStep);
+  ctx.stroke();
 
   PASS_SCHEDULE.forEach(([time, label], idx) => {
-    const ry = schedY + 52 + idx * 46;
+    const ry = lineTop + idx * lineStep;
+    ctx.beginPath();
+    ctx.arc(cardX + 62, ry - 6, 7, 0, Math.PI * 2);
+    ctx.fillStyle = idx === 2 ? '#FF692D' : '#0A0E1C';
+    ctx.fill();
+
     ctx.fillStyle = '#C84B18';
-    ctx.font = `700 23px ${MONO_FONT}`;
-    ctx.fillText(time, cardX + 52, ry);
+    ctx.font = `700 22px ${MONO_FONT}`;
+    ctx.fillText(time, cardX + 86, ry);
     ctx.fillStyle = '#182034';
-    ctx.font = `600 24px ${BODY_FONT}`;
-    ctx.fillText(label, cardX + 216, ry);
+    ctx.font = `600 23px ${BODY_FONT}`;
+    ctx.fillText(label, cardX + 228, ry);
   });
 
+  // Right: Real Scannable QR Code Stub
+  const qrBoxW = 244;
+  const qrBoxH = 290;
+  const qrBoxX = cardX + cardW - qrBoxW - 48;
+  const qrBoxY = tearY + 42;
+  drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxW, qrBoxH, 20);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.strokeStyle = '#D3BC9A';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  const qrTargetUrl =
+    inviteFullUrl || `https://${inviteHost}/?invitedBy=${encodeURIComponent(guest.name)}`;
+  try {
+    const qrCanvas = await generateQrCanvas(qrTargetUrl, '#0A0E1C', '#FFFFFF');
+    ctx.drawImage(qrCanvas, qrBoxX + 22, qrBoxY + 20, 200, 200);
+  } catch {
+    // skip QR on unexpected failure
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#0A0E1C';
+  ctx.font = `800 18px ${DISPLAY_FONT}`;
+  ctx.fillText('SCAN TO JOIN PARTY', qrBoxX + qrBoxW / 2, qrBoxY + 248);
+  ctx.fillStyle = '#B83D12';
+  ctx.font = `700 14px ${MONO_FONT}`;
+  ctx.fillText(`#${guest.passCode}`, qrBoxX + qrBoxW / 2, qrBoxY + 271);
+  ctx.textAlign = 'left';
+
+  // Footer
   const footerY = cardY + cardH - footerH;
   ctx.fillStyle = '#FF692D';
   ctx.fillRect(cardX, footerY, cardW, footerH);
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#1A0D06';
-  ctx.font = `700 20px ${BODY_FONT}`;
-  ctx.fillText('INVITE YOUR FRIENDS TO THE ROOFTOP', PASS_W / 2, footerY + 50);
+  ctx.font = `800 19px ${BODY_FONT}`;
+  ctx.fillText('ONE OFFICIAL PASS PER DEVICE  •  INVITE FRIENDS', PASS_W / 2, footerY + 48);
 
-  const urlSize = fitTextSize(ctx, inviteHost, cardW - 100, 38, 20, '700', MONO_FONT);
+  const urlSize = fitTextSize(ctx, inviteHost, cardW - 100, 36, 19, '700', MONO_FONT);
   ctx.font = `700 ${urlSize}px ${MONO_FONT}`;
   ctx.fillStyle = '#0A0E1C';
-  ctx.fillText(inviteHost, PASS_W / 2, footerY + 104);
+  ctx.fillText(inviteHost, PASS_W / 2, footerY + 98);
   ctx.textAlign = 'left';
 
   ctx.restore();
 
+  // Semicircular punch notches
   ctx.fillStyle = '#0A0E1C';
   ctx.beginPath();
   ctx.arc(cardX, tearY, 26, 0, Math.PI * 2);
@@ -321,12 +570,17 @@ export async function renderStandardPassPng(
   ctx.arc(cardX + cardW, tearY, 26, 0, Math.PI * 2);
   ctx.fill();
 
+  if (format === 'story') {
+    return wrapInStoryFrame(canvas, false, inviteHost);
+  }
   return canvas.toDataURL('image/png', 1.0);
 }
 
 export async function renderAiubVipPassPng(
   guest: GuestEntry,
-  inviteHost: string
+  inviteHost: string,
+  inviteFullUrl?: string,
+  format: PassFormat = 'ticket'
 ): Promise<string> {
   await waitForFonts();
   const canvas = document.createElement('canvas');
@@ -339,17 +593,17 @@ export async function renderAiubVipPassPng(
   ctx.fillRect(0, 0, PASS_W, PASS_H);
 
   const goldHalo = ctx.createRadialGradient(540, 320, 60, 540, 320, 680);
-  goldHalo.addColorStop(0, 'rgba(232,186,76,0.20)');
+  goldHalo.addColorStop(0, 'rgba(232,186,76,0.22)');
   goldHalo.addColorStop(1, 'rgba(6,7,12,0)');
   ctx.fillStyle = goldHalo;
   ctx.fillRect(0, 0, PASS_W, PASS_H);
 
-  const cardX = 52;
-  const cardY = 56;
-  const cardW = PASS_W - 104;
-  const cardH = PASS_H - 112;
-  const headerH = 490;
-  const footerH = 148;
+  const cardX = 50;
+  const cardY = 52;
+  const cardW = PASS_W - 100;
+  const cardH = PASS_H - 104;
+  const headerH = 472;
+  const footerH = 140;
 
   const goldGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
   goldGrad.addColorStop(0, '#FCEAB0');
@@ -358,8 +612,9 @@ export async function renderAiubVipPassPng(
   goldGrad.addColorStop(0.78, '#B8841E');
   goldGrad.addColorStop(1, '#F3D06E');
 
+  // Double metallic 24K frame
   ctx.save();
-  drawRoundedRect(ctx, cardX - 6, cardY - 6, cardW + 12, cardH + 12, 38);
+  drawRoundedRect(ctx, cardX - 7, cardY - 7, cardW + 14, cardH + 14, 38);
   ctx.fillStyle = goldGrad;
   ctx.fill();
   ctx.restore();
@@ -377,14 +632,25 @@ export async function renderAiubVipPassPng(
     // Fallback
   }
 
-  const scrim = ctx.createLinearGradient(cardX, 0, cardX + cardW * 0.62, 0);
+  const scrim = ctx.createLinearGradient(cardX, 0, cardX + cardW * 0.65, 0);
   scrim.addColorStop(0, '#090B12');
-  scrim.addColorStop(0.68, 'rgba(9,11,18,0.92)');
+  scrim.addColorStop(0.66, 'rgba(9,11,18,0.92)');
   scrim.addColorStop(1, 'rgba(9,11,18,0)');
   ctx.fillStyle = scrim;
   ctx.fillRect(cardX, cardY, cardW, headerH);
 
-  ctx.strokeStyle = '#E8BA4C';
+  // Subtle diagonal gold foil sheen streak
+  ctx.save();
+  const sheen = ctx.createLinearGradient(cardX + 180, cardY, cardX + 520, cardY + headerH);
+  sheen.addColorStop(0, 'rgba(255,242,198,0)');
+  sheen.addColorStop(0.5, 'rgba(255,242,198,0.11)');
+  sheen.addColorStop(1, 'rgba(255,242,198,0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(cardX, cardY, cardW, headerH);
+  ctx.restore();
+
+  // Corner art-deco accents
+  ctx.strokeStyle = '#FCEAB0';
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(cardX + 36, cardY + 74);
@@ -393,66 +659,86 @@ export async function renderAiubVipPassPng(
   ctx.stroke();
 
   ctx.fillStyle = '#FCEAB0';
-  ctx.font = `700 20px ${BODY_FONT}`;
+  ctx.font = `700 19px ${BODY_FONT}`;
   ctx.fillText('AMERICAN INTERNATIONAL UNIVERSITY-BANGLADESH', cardX + 48, cardY + 86);
 
   ctx.font = `900 112px ${DISPLAY_FONT}`;
   ctx.fillStyle = '#FCEAB0';
-  ctx.fillText('AIUB VIP', cardX + 46, cardY + 198);
+  ctx.fillText('AIUB VIP', cardX + 46, cardY + 194);
 
-  ctx.font = `800 62px ${DISPLAY_FONT}`;
+  ctx.font = `800 58px ${DISPLAY_FONT}`;
   ctx.fillStyle = '#FFF2D7';
-  ctx.fillText('E-BBQ PARTY PASS', cardX + 46, cardY + 266);
+  ctx.fillText('E-BBQ PARTY', cardX + 46, cardY + 258);
+
+  ctx.font = `400 40px ${FUN_FONT}`;
+  ctx.fillStyle = '#FFCA62';
+  ctx.fillText('2027', cardX + 338, cardY + 256);
 
   ctx.fillStyle = '#D9B664';
-  ctx.font = `600 22px ${BODY_FONT}`;
-  ctx.fillText('ROOFTOP NEW YEAR 2027  •  DHAKA', cardX + 48, cardY + 314);
+  ctx.font = `600 21px ${BODY_FONT}`;
+  ctx.fillText('24K EDITION  •  DHAKA ROOFTOP', cardX + 48, cardY + 306);
 
-  drawRoundedRect(ctx, cardX + 48, cardY + 356, 300, 62, 14);
-  ctx.fillStyle = 'rgba(232,186,76,0.16)';
+  drawRoundedRect(ctx, cardX + 48, cardY + 344, 304, 62, 14);
+  ctx.fillStyle = 'rgba(232,186,76,0.18)';
   ctx.fill();
   ctx.strokeStyle = '#FCEAB0';
   ctx.lineWidth = 2.5;
   ctx.stroke();
   ctx.fillStyle = '#FFF2C6';
   ctx.font = `700 28px ${MONO_FONT}`;
-  ctx.fillText(guest.passCode, cardX + 78, cardY + 397);
+  ctx.fillText(guest.passCode, cardX + 78, cardY + 385);
 
+  // Gold security ribbon
   ctx.fillStyle = goldGrad;
   ctx.fillRect(cardX, cardY + headerH, cardW, 56);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#110D04';
-  ctx.font = `800 24px ${BODY_FONT}`;
+  ctx.font = `800 23px ${BODY_FONT}`;
   ctx.fillText('★   AIUB VIP  •  OFFICIAL ENTRY CONFIRMED   ★', PASS_W / 2, cardY + headerH + 37);
   ctx.textAlign = 'left';
 
+  // Obsidian velvet ticket body
   const bodyY = cardY + headerH + 56;
   const bodyH = cardH - headerH - 56 - footerH;
-  ctx.fillStyle = '#0C0F19';
+  ctx.fillStyle = '#0B0E17';
   ctx.fillRect(cardX, bodyY, cardW, bodyH);
 
-  ctx.strokeStyle = 'rgba(232,186,76,0.28)';
+  // Thin inner gold border
+  ctx.strokeStyle = 'rgba(232,186,76,0.3)';
   ctx.lineWidth = 2;
   ctx.strokeRect(cardX + 24, bodyY + 18, cardW - 48, bodyH - 36);
 
+  // Embossed circular gold crest watermark
+  drawOfficialSeal(
+    ctx,
+    cardX + cardW - 150,
+    bodyY + 138,
+    76,
+    '#E8BA4C',
+    'AIUB EXCLUSIVE',
+    'VIP',
+    '2027 EDITION',
+    0.16
+  );
+
   ctx.fillStyle = '#C9A44C';
-  ctx.font = `700 21px ${BODY_FONT}`;
-  ctx.fillText('VERIFIED AIUB GUEST', cardX + 56, bodyY + 62);
+  ctx.font = `700 20px ${BODY_FONT}`;
+  ctx.fillText('VERIFIED AIUB STUDENT', cardX + 54, bodyY + 58);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = '#FCEAB0';
-  ctx.font = `700 21px ${MONO_FONT}`;
-  ctx.fillText(guest.passCode, cardX + cardW - 56, bodyY + 62);
+  ctx.font = `700 20px ${MONO_FONT}`;
+  ctx.fillText(guest.passCode, cardX + cardW - 54, bodyY + 58);
   ctx.textAlign = 'left';
 
-  const nameSize = fitTextSize(ctx, guest.name, cardW - 112, 70, 32, '800', BODY_FONT);
+  const nameSize = fitTextSize(ctx, guest.name, cardW - 220, 70, 32, '800', BODY_FONT);
   ctx.fillStyle = '#FFF2C6';
   ctx.font = `800 ${nameSize}px ${BODY_FONT}`;
-  ctx.fillText(guest.name, cardX + 56, bodyY + 134);
+  ctx.fillText(guest.name, cardX + 54, bodyY + 128);
 
-  let pillX = cardX + 56;
-  const pillY = bodyY + 160;
-  ctx.font = `700 21px ${BODY_FONT}`;
+  let pillX = cardX + 54;
+  const pillY = bodyY + 154;
+  ctx.font = `700 20px ${BODY_FONT}`;
   if (guest.department) {
     const dText = guest.department.toUpperCase();
     const dW = ctx.measureText(dText).width + 40;
@@ -463,7 +749,7 @@ export async function renderAiubVipPassPng(
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = '#FFF2C6';
-    ctx.fillText(dText, pillX + 20, pillY + 29);
+    ctx.fillText(dText, pillX + 20, pillY + 28);
     pillX += dW + 14;
   }
 
@@ -472,23 +758,24 @@ export async function renderAiubVipPassPng(
   drawRoundedRect(ctx, pillX, pillY, rW, 42, 21);
   ctx.fillStyle = '#1B2236';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,242,215,0.25)';
+  ctx.strokeStyle = 'rgba(255,242,215,0.26)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.fillStyle = '#FFF2D7';
-  ctx.fillText(roleText, pillX + 20, pillY + 29);
+  ctx.fillText(roleText, pillX + 20, pillY + 28);
 
   let tearY = bodyY + 258;
   if (guest.shoutout) {
-    ctx.font = `600 21px ${BANGLA_FONT}`;
-    const lines = wrapTextLines(ctx, `“${guest.shoutout}”`, cardW - 112, 2);
+    ctx.font = `600 20px ${BANGLA_FONT}`;
+    const lines = wrapTextLines(ctx, `“${guest.shoutout}”`, cardW - 108, 2);
     ctx.fillStyle = '#CBD3E6';
     lines.forEach((line, idx) => {
-      ctx.fillText(line, cardX + 56, bodyY + 236 + idx * 30);
+      ctx.fillText(line, cardX + 54, bodyY + 228 + idx * 29);
     });
-    tearY = bodyY + 286 + (lines.length > 1 ? 16 : 0);
+    tearY = bodyY + 276 + (lines.length > 1 ? 14 : 0);
   }
 
+  // Golden dashed tear line
   ctx.save();
   ctx.strokeStyle = 'rgba(232,186,76,0.52)';
   ctx.lineWidth = 3;
@@ -499,27 +786,71 @@ export async function renderAiubVipPassPng(
   ctx.stroke();
   ctx.restore();
 
-  const schedY = tearY + 50;
+  // Left: Golden connected schedule timeline
+  const schedY = tearY + 46;
   ctx.fillStyle = '#FCEAB0';
-  ctx.font = `800 32px ${DISPLAY_FONT}`;
-  ctx.fillText('31 DEC 2026  /  1 JAN 2027', cardX + 56, schedY);
+  ctx.font = `800 30px ${DISPLAY_FONT}`;
+  ctx.fillText('31 DEC 2026  /  1 JAN 2027', cardX + 54, schedY);
 
-  ctx.textAlign = 'right';
   ctx.fillStyle = '#C9A44C';
-  ctx.font = `700 20px ${BODY_FONT}`;
-  ctx.fillText('DHAKA TIME (UTC+6)', cardX + cardW - 56, schedY);
-  ctx.textAlign = 'left';
+  ctx.font = `700 18px ${BODY_FONT}`;
+  ctx.fillText('DHAKA TIME (UTC+6)', cardX + 54, schedY + 26);
+
+  const lineTop = schedY + 58;
+  const lineStep = 44;
+  ctx.strokeStyle = 'rgba(232,186,76,0.34)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(cardX + 64, lineTop);
+  ctx.lineTo(cardX + 64, lineTop + (PASS_SCHEDULE.length - 1) * lineStep);
+  ctx.stroke();
 
   PASS_SCHEDULE.forEach(([time, label], idx) => {
-    const ry = schedY + 48 + idx * 42;
+    const ry = lineTop + idx * lineStep;
+    ctx.beginPath();
+    ctx.arc(cardX + 64, ry - 6, 6.5, 0, Math.PI * 2);
+    ctx.fillStyle = idx === 2 ? '#FCEAB0' : '#C89228';
+    ctx.fill();
+
     ctx.fillStyle = '#FCEAB0';
-    ctx.font = `700 22px ${MONO_FONT}`;
-    ctx.fillText(time, cardX + 56, ry);
+    ctx.font = `700 21px ${MONO_FONT}`;
+    ctx.fillText(time, cardX + 86, ry);
     ctx.fillStyle = '#E6EAF5';
-    ctx.font = `500 23px ${BODY_FONT}`;
-    ctx.fillText(label, cardX + 216, ry);
+    ctx.font = `500 22px ${BODY_FONT}`;
+    ctx.fillText(label, cardX + 226, ry);
   });
 
+  // Right: Real Scannable Gold-on-Obsidian QR Code
+  const qrBoxW = 240;
+  const qrBoxH = 278;
+  const qrBoxX = cardX + cardW - qrBoxW - 48;
+  const qrBoxY = tearY + 34;
+  drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxW, qrBoxH, 20);
+  ctx.fillStyle = '#121521';
+  ctx.fill();
+  ctx.strokeStyle = '#E8BA4C';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  const qrTargetUrl =
+    inviteFullUrl || `https://${inviteHost}/?invitedBy=${encodeURIComponent(guest.name)}`;
+  try {
+    const qrCanvas = await generateQrCanvas(qrTargetUrl, '#FCEAB0', '#121521');
+    ctx.drawImage(qrCanvas, qrBoxX + 20, qrBoxY + 18, 200, 200);
+  } catch {
+    // skip QR on unexpected failure
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FCEAB0';
+  ctx.font = `800 18px ${DISPLAY_FONT}`;
+  ctx.fillText('VIP INVITE QR CODE', qrBoxX + qrBoxW / 2, qrBoxY + 242);
+  ctx.fillStyle = '#C9A44C';
+  ctx.font = `700 13px ${MONO_FONT}`;
+  ctx.fillText('1 PASS • 1 DEVICE', qrBoxX + qrBoxW / 2, qrBoxY + 263);
+  ctx.textAlign = 'left';
+
+  // Footer
   const footerY = cardY + cardH - footerH;
   ctx.fillStyle = goldGrad;
   ctx.fillRect(cardX, footerY, cardW, footerH);
@@ -527,16 +858,17 @@ export async function renderAiubVipPassPng(
   ctx.textAlign = 'center';
   ctx.fillStyle = '#1C1404';
   ctx.font = `800 19px ${BODY_FONT}`;
-  ctx.fillText('AIUB EXCLUSIVE ROOFTOP ACCESS  •  INVITE FRIENDS', PASS_W / 2, footerY + 50);
+  ctx.fillText('AIUB EXCLUSIVE ROOFTOP ACCESS  •  INVITE FRIENDS', PASS_W / 2, footerY + 46);
 
-  const urlSize = fitTextSize(ctx, inviteHost, cardW - 100, 36, 19, '700', MONO_FONT);
+  const urlSize = fitTextSize(ctx, inviteHost, cardW - 100, 35, 19, '700', MONO_FONT);
   ctx.font = `700 ${urlSize}px ${MONO_FONT}`;
   ctx.fillStyle = '#090B12';
-  ctx.fillText(inviteHost, PASS_W / 2, footerY + 104);
+  ctx.fillText(inviteHost, PASS_W / 2, footerY + 96);
   ctx.textAlign = 'left';
 
   ctx.restore();
 
+  // Semicircular punch notches
   ctx.fillStyle = '#06070C';
   ctx.beginPath();
   ctx.arc(cardX, tearY, 26, 0, Math.PI * 2);
@@ -545,6 +877,9 @@ export async function renderAiubVipPassPng(
   ctx.arc(cardX + cardW, tearY, 26, 0, Math.PI * 2);
   ctx.fill();
 
+  if (format === 'story') {
+    return wrapInStoryFrame(canvas, true, inviteHost);
+  }
   return canvas.toDataURL('image/png', 1.0);
 }
 
@@ -675,7 +1010,6 @@ export async function renderFortuneCardPng(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas unavailable');
 
-  // Deep starry rooftop gradient
   const bg = ctx.createLinearGradient(0, 0, 0, PASS_H);
   bg.addColorStop(0, '#090D1A');
   bg.addColorStop(0.5, '#141729');
@@ -683,25 +1017,17 @@ export async function renderFortuneCardPng(
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, PASS_W, PASS_H);
 
-  // Subtle ambient ember + gold halos
   const halo1 = ctx.createRadialGradient(540, 290, 20, 540, 290, 520);
   halo1.addColorStop(0, 'rgba(255,202,98,0.22)');
   halo1.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = halo1;
   ctx.fillRect(0, 0, PASS_W, 900);
 
-  const halo2 = ctx.createRadialGradient(220, 1100, 20, 220, 1100, 440);
-  halo2.addColorStop(0, 'rgba(255,105,45,0.18)');
-  halo2.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = halo2;
-  ctx.fillRect(0, 600, PASS_W, 840);
-
   const cardX = 56;
   const cardY = 60;
   const cardW = PASS_W - 112;
   const cardH = PASS_H - 120;
 
-  // Gold hairline frame
   const goldGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
   goldGrad.addColorStop(0, '#FCEAB0');
   goldGrad.addColorStop(0.5, '#FF692D');
@@ -716,7 +1042,6 @@ export async function renderFortuneCardPng(
   ctx.stroke();
   ctx.clip();
 
-  // Top header art peek
   try {
     const heroImg = await loadImage('/images/hero-chef.png');
     drawCoverImage(ctx, heroImg, cardX, cardY, cardW, 380, false, 0.25);
@@ -744,13 +1069,11 @@ export async function renderFortuneCardPng(
   ctx.font = `700 22px ${BODY_FONT}`;
   ctx.fillText(`FOR ${safeName}`, PASS_W / 2, cardY + 548);
 
-  // Fortune Title
   ctx.fillStyle = '#FFF2D7';
   const titleSize = fitTextSize(ctx, fortune.title.toUpperCase(), cardW - 110, 62, 34, '900', DISPLAY_FONT);
   ctx.font = `900 ${titleSize}px ${DISPLAY_FONT}`;
   ctx.fillText(fortune.title.toUpperCase(), PASS_W / 2, cardY + 622);
 
-  // Bangla Prophecy Box
   drawRoundedRect(ctx, cardX + 54, cardY + 662, cardW - 108, 224, 24);
   ctx.fillStyle = 'rgba(255,202,98,0.08)';
   ctx.fill();
@@ -761,12 +1084,11 @@ export async function renderFortuneCardPng(
   ctx.fillStyle = '#FCEAB0';
   ctx.font = `700 34px ${BANGLA_FONT}`;
   const bLines = wrapTextLines(ctx, `“${fortune.banglaQuote}”`, cardW - 170, 3);
-  const startBY = cardY + 748 - ((bLines.length - 1) * 22);
+  const startBY = cardY + 748 - (bLines.length - 1) * 22;
   bLines.forEach((line, i) => {
     ctx.fillText(line, PASS_W / 2, startBY + i * 48);
   });
 
-  // English note
   ctx.fillStyle = '#C9D0E3';
   ctx.font = `500 24px ${BODY_FONT}`;
   const eLines = wrapTextLines(ctx, fortune.englishNote, cardW - 140, 2);
@@ -774,7 +1096,6 @@ export async function renderFortuneCardPng(
     ctx.fillText(line, PASS_W / 2, cardY + 946 + i * 34);
   });
 
-  // Luck Meter
   const meterX = cardX + 90;
   const meterW = cardW - 180;
   const meterY = cardY + 1040;
@@ -794,14 +1115,11 @@ export async function renderFortuneCardPng(
   ctx.fillStyle = goldGrad;
   ctx.fill();
 
-  // Stats Pills
   ctx.textAlign = 'center';
-  const pillY = cardY + 1094;
   ctx.fillStyle = '#FFCA62';
   ctx.font = `700 22px ${BODY_FONT}`;
-  ctx.fillText(`🍖 ${fortune.luckyCombo}   •   👑 ${fortune.powerRole}`, PASS_W / 2, pillY + 26);
+  ctx.fillText(`🍖 ${fortune.luckyCombo}   •   👑 ${fortune.powerRole}`, PASS_W / 2, cardY + 1120);
 
-  // Bottom bar
   ctx.fillStyle = '#FF692D';
   ctx.fillRect(cardX, cardY + cardH - 134, cardW, 134);
   ctx.fillStyle = '#160B04';

@@ -4,9 +4,22 @@ import type { PassTier } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+function readCookieFromHeader(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(v.join('='));
+  }
+  return null;
+}
+
+export async function GET(req: Request) {
   try {
-    const payload = await getGuestsPayload();
+    const { searchParams } = new URL(req.url);
+    const deviceId =
+      searchParams.get('deviceId') ||
+      readCookieFromHeader(req.headers.get('cookie'), 'ebq_device_id');
+    const payload = await getGuestsPayload(deviceId);
     return NextResponse.json(payload);
   } catch {
     return NextResponse.json({ error: 'Unable to load guest list.' }, { status: 500 });
@@ -23,7 +36,11 @@ export async function POST(req: Request) {
       role?: string;
       shoutout?: string;
       isAiubStudent?: boolean;
+      deviceId?: string;
     };
+
+    const cookieDevice = readCookieFromHeader(req.headers.get('cookie'), 'ebq_device_id');
+    const deviceId = (body.deviceId || cookieDevice || '').trim().slice(0, 80);
 
     const result = await createGuest({
       tier: body.tier === 'aiub-vip' ? 'aiub-vip' : 'standard',
@@ -33,9 +50,21 @@ export async function POST(req: Request) {
       role: body.role,
       shoutout: body.shoutout,
       isAiubStudent: body.isAiubStudent,
+      deviceId: deviceId || undefined,
     });
 
-    return NextResponse.json(result, { status: 201 });
+    const headers = new Headers();
+    if (deviceId) {
+      headers.append(
+        'Set-Cookie',
+        `ebq_device_id=${encodeURIComponent(deviceId)}; Path=/; Max-Age=31536000; SameSite=Lax`
+      );
+    }
+
+    if (result.alreadyClaimed) {
+      return NextResponse.json(result, { status: 409, headers });
+    }
+    return NextResponse.json(result, { status: 201, headers });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Could not issue pass.';
     return NextResponse.json({ error: message }, { status: 400 });
