@@ -284,25 +284,25 @@ export function HeroSection({
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2 lg:justify-start">
               <a
                 href="#guests"
-                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-bold text-emerald-200 transition hover:bg-emerald-500/25 active:scale-95"
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/65 bg-black/50 px-3 py-1.5 text-[11px] font-bold text-[#D1FAE5] backdrop-blur-md transition hover:bg-emerald-500/25 active:scale-95"
               >
                 👥 Live Guests
               </a>
               <a
                 href="#chat"
-                className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/45 bg-cyan-500/15 px-3 py-1.5 text-[11px] font-bold text-cyan-200 transition hover:bg-cyan-500/25 active:scale-95"
+                className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/65 bg-black/50 px-3 py-1.5 text-[11px] font-bold text-[#CFFAFE] backdrop-blur-md transition hover:bg-cyan-500/25 active:scale-95"
               >
                 💬 Live Chat
               </a>
               <a
                 href="#feast"
-                className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/45 bg-amber-500/15 px-3 py-1.5 text-[11px] font-bold text-amber-200 transition hover:bg-amber-500/25 active:scale-95"
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/65 bg-black/50 px-3 py-1.5 text-[11px] font-bold text-[#FEF3C7] backdrop-blur-md transition hover:bg-amber-500/25 active:scale-95"
               >
                 🍽️ BBQ Plate &amp; Feast
               </a>
               <a
                 href="#music"
-                className="inline-flex items-center gap-1.5 rounded-full border border-pink-400/45 bg-pink-500/15 px-3 py-1.5 text-[11px] font-bold text-pink-200 transition hover:bg-pink-500/25 active:scale-95"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#F472B6]/70 bg-black/50 px-3 py-1.5 text-[11px] font-bold text-[#FCE7F3] backdrop-blur-md transition hover:bg-[#EC4899]/25 active:scale-95"
               >
                 🎶 Hookah Bar
               </a>

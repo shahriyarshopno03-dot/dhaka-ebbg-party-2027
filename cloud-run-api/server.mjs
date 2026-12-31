@@ -49,6 +49,8 @@ const VALID_CHAT_STICKERS = new Set([
   'bomb-futao',
   'pet-full',
   'ammu-call',
+  'dhaka-king',
+  'bhalo-thako',
 ]);
 const VALID_CHAT_REACTS = new Set(['fire', 'laugh', 'heart', 'chicken', 'boom']);
 

@@ -177,6 +177,8 @@ export function PartyApp() {
   const deviceIdRef = useRef('');
   const lockedPassRef = useRef<GuestEntry | null>(null);
   const autoSyncedRef = useRef(false);
+  const lastMsgIdRef = useRef('');
+  const chatSoundRef = useRef(true);
 
   const [demoOffsetMs, setDemoOffsetMs] = useState(0);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -267,12 +269,27 @@ export function PartyApp() {
     showToast(`Theme: ${next.name} (${next.banglaLabel})`);
   };
 
+  useEffect(() => {
+    chatSoundRef.current = chatSoundEnabled;
+  }, [chatSoundEnabled]);
+
   const syncChat = useCallback(async () => {
     try {
       const res = await fetch('/api/chat', { cache: 'no-store' });
       if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
         const data = (await res.json()) as { messages?: ChatMessage[] };
-        if (Array.isArray(data.messages)) {
+        if (Array.isArray(data.messages) && data.messages.length > 0) {
+          const newest = data.messages[data.messages.length - 1];
+          if (
+            lastMsgIdRef.current &&
+            newest.id !== lastMsgIdRef.current &&
+            !newest.id.startsWith('seed-chat-') &&
+            newest.senderPassCode !== lockedPassRef.current?.passCode &&
+            chatSoundRef.current
+          ) {
+            audioEngine.playChatPop();
+          }
+          lastMsgIdRef.current = newest.id;
           setChatMessages(data.messages);
         }
       }
@@ -512,12 +529,12 @@ export function PartyApp() {
       }
     }, 8000);
 
-    // 4-second live chat sync so rooftop conversation feels instant!
+    // 3-second live chat sync so rooftop conversation feels instant!
     const chatTimer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void syncChat();
       }
-    }, 4000);
+    }, 3000);
 
     return () => {
       window.clearInterval(liveTimer);
@@ -969,6 +986,25 @@ export function PartyApp() {
       openClaim('standard');
       return false;
     }
+
+    const tempId = `local-msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const optimistic: ChatMessage = {
+      id: tempId,
+      senderName: sender.name,
+      senderTier: sender.tier,
+      senderPassCode: sender.passCode,
+      senderRole: sender.role,
+      senderDept: sender.department,
+      text: payload.text,
+      stickerId: payload.stickerId,
+      replyTo: payload.replyTo,
+      reactions: { fire: 0, laugh: 0, heart: 0, chicken: 0, boom: 0 },
+      createdAt: new Date().toISOString(),
+    };
+    setChatMessages((prev) => [...prev, optimistic].slice(-90));
+    lastMsgIdRef.current = tempId;
+    if (chatSoundRef.current) audioEngine.playChatPop();
+
     setChatSending(true);
     try {
       const res = await fetch('/api/chat', {
@@ -985,33 +1021,17 @@ export function PartyApp() {
       });
       if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
         const data = (await res.json()) as { messages?: ChatMessage[] };
-        if (Array.isArray(data.messages)) {
+        if (Array.isArray(data.messages) && data.messages.length > 0) {
+          lastMsgIdRef.current = data.messages[data.messages.length - 1].id;
           setChatMessages(data.messages);
-          if (chatSoundEnabled) audioEngine.playChatPop();
           return true;
         }
       }
     } catch {
-      // optimistic fallback below
+      // keep optimistic message visible
     } finally {
       setChatSending(false);
     }
-
-    const optimistic: ChatMessage = {
-      id: `local-msg-${Date.now()}`,
-      senderName: sender.name,
-      senderTier: sender.tier,
-      senderPassCode: sender.passCode,
-      senderRole: sender.role,
-      senderDept: sender.department,
-      text: payload.text,
-      stickerId: payload.stickerId,
-      replyTo: payload.replyTo,
-      reactions: { fire: 0, laugh: 0, heart: 0, chicken: 0, boom: 0 },
-      createdAt: new Date().toISOString(),
-    };
-    setChatMessages((prev) => [...prev, optimistic].slice(-90));
-    if (chatSoundEnabled) audioEngine.playChatPop();
     return true;
   };
 
@@ -1201,11 +1221,21 @@ export function PartyApp() {
 
         <RooftopChatSection
           messages={chatMessages}
+          guests={guests}
           lockedPass={lockedPass}
           totalCount={totalCount}
           sending={chatSending}
           soundEnabled={chatSoundEnabled}
           onToggleSound={() => setChatSoundEnabled((v) => !v)}
+          onRefreshChat={() => void syncChat()}
+          onStickerEffect={(stickerId) => {
+            if (stickerId === 'bomb-futao') {
+              skyRef.current?.launchChocolateBomb();
+            } else if (stickerId === 'happy-2027' || stickerId === 'dhaka-king') {
+              skyRef.current?.launchAt(window.innerWidth * 0.3, window.innerHeight * 0.25);
+              skyRef.current?.launchAt(window.innerWidth * 0.7, window.innerHeight * 0.25);
+            }
+          }}
           onSendMessage={handleSendChatMessage}
           onReactMessage={handleReactChatMessage}
           onOpenJoinStandard={() => openClaim('standard')}

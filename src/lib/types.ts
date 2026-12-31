@@ -319,7 +319,9 @@ export type ChatStickerId =
   | 'hot-paratha'
   | 'bomb-futao'
   | 'pet-full'
-  | 'ammu-call';
+  | 'ammu-call'
+  | 'dhaka-king'
+  | 'bhalo-thako';
 
 export type ChatReactKey = 'fire' | 'laugh' | 'heart' | 'chicken' | 'boom';
 
@@ -401,6 +403,20 @@ export const CHAT_STICKERS: ChatStickerMeta[] = [
     title: 'Ammu Calling!',
     bangla: 'বাড়ি থেকে কল আসছে ভাই!',
     gradient: 'linear-gradient(135deg, #BE123C 0%, #9333EA 100%)',
+  },
+  {
+    id: 'dhaka-king',
+    emoji: '🇧🇩',
+    title: 'Dhaka 31st Night',
+    bangla: 'ছাদের রাজা আমরা!',
+    gradient: 'linear-gradient(135deg, #047857 0%, #DC2626 100%)',
+  },
+  {
+    id: 'bhalo-thako',
+    emoji: '🫶',
+    title: '2027 Best Year',
+    bangla: 'ইনশাআল্লাহ সেরা হবে!',
+    gradient: 'linear-gradient(135deg, #7C3AED 0%, #F59E0B 100%)',
   },
 ];
 
