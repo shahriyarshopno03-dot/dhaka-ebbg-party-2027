@@ -324,9 +324,6 @@ export function RooftopChatSection({
                   Live • {totalCount} Joined
                 </span>
               </div>
-              <p className="font-bangla text-xs text-slateMuted">
-                জয়েন করা সবাই আড্ডা দাও — ডাবল-ট্যাপে ❤️, @মেনশন, স্টিকার ও ইমোজি!
-              </p>
             </div>
           </div>
 
@@ -445,14 +442,6 @@ export function RooftopChatSection({
               </button>
             );
           })}
-        </div>
-
-        {/* Pinned Host Rooftop Banner */}
-        <div className="flex items-center gap-2 border-b border-gold/20 bg-gradient-to-r from-amber-500/[0.12] via-ember/[0.08] to-gold/[0.12] px-4 py-1.5 text-[11px] sm:px-6">
-          <span className="shrink-0 font-black uppercase tracking-wider text-gold">📌 Pinned:</span>
-          <span className="truncate font-bangla font-semibold text-amber-100/95">
-            11:00 PM Grilling LIVE 🔥 • 12:00 AM Magic Door &amp; Worldwide 4K Fireworks TV 🎆 • HD ভয়েস কল ও A–Z গেম এখন চ্যাটের ভিতরেই!
-          </span>
         </div>
 
         {/* Messenger/Instagram-Style In-Chat Call Strip */}
