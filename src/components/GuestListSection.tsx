@@ -340,7 +340,7 @@ export function GuestListSection({
             <span>
               {lockedPass
                 ? `Signed in on this device as ${lockedPass.name} (${lockedPass.passCode})`
-                : '1 official pass per device — join the rooftop list now.'}
+                : 'Entry OPEN all night — friends can claim a pass anytime!'}
             </span>
             <button
               type="button"
@@ -350,13 +350,24 @@ export function GuestListSection({
               {syncOpen ? 'Close Sync' : 'আগে পাস নিয়েছো? Sync Name'}
             </button>
           </div>
-          <button
-            type="button"
-            onClick={lockedPass ? onViewPassClick : onJoinClick}
-            className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-ember transition hover:text-gold"
-          >
-            {lockedPass ? 'View My Pass →' : 'Join the E-BBQ →'}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            {lockedPass && (
+              <button
+                type="button"
+                onClick={onViewPassClick}
+                className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-gold-light transition hover:text-gold"
+              >
+                View My Pass →
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onJoinClick}
+              className="inline-flex items-center gap-1.5 rounded-full border border-ember/50 bg-ember/15 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-ember transition hover:bg-ember/25 hover:text-amber-100"
+            >
+              {lockedPass ? '+ Claim New Pass →' : 'Join the E-BBQ →'}
+            </button>
+          </div>
         </div>
 
         {syncOpen && (

@@ -45,10 +45,17 @@ export async function POST(req: Request) {
       shoutout?: string;
       isAiubStudent?: boolean;
       deviceId?: string;
+      isAdditionalPass?: boolean;
     };
 
+    const isAdditional = Boolean(body.isAdditionalPass);
     const cookieDevice = readCookieFromHeader(req.headers.get('cookie'), 'ebq_device_id');
-    const deviceId = (body.deviceId || cookieDevice || '').trim().slice(0, 80);
+    const deviceId = isAdditional
+      ? (
+          (body.deviceId || '').trim().slice(0, 80) ||
+          `extra-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+        )
+      : (body.deviceId || cookieDevice || '').trim().slice(0, 80);
 
     const result = await createGuest({
       tier: body.tier === 'aiub-vip' ? 'aiub-vip' : 'standard',
@@ -62,7 +69,7 @@ export async function POST(req: Request) {
     });
 
     const headers = new Headers(NO_STORE);
-    if (deviceId) {
+    if (deviceId && !isAdditional) {
       headers.append(
         'Set-Cookie',
         `ebq_device_id=${encodeURIComponent(deviceId)}; Path=/; Max-Age=31536000; SameSite=Lax`

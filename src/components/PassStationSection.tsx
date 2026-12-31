@@ -53,38 +53,28 @@ export function PassStationSection({
             </p>
 
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              {hasVipPass ? (
-                <button
-                  type="button"
-                  onClick={onViewLockedPass}
-                  className="btn-3d-gold inline-flex h-[54px] items-center justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold uppercase tracking-wide"
-                >
-                  <Eye className="h-4 w-4" />
-                  View My VIP Pass ({lockedPass.passCode})
-                </button>
-              ) : hasStandardPass ? (
+              <button
+                type="button"
+                onClick={onOpenClaimVip}
+                className="btn-3d-gold inline-flex h-[54px] items-center justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold uppercase tracking-wide"
+              >
+                <Sparkles className="h-4 w-4" />
+                Claim AIUB VIP Pass
+              </button>
+              {(hasVipPass || hasStandardPass) && (
                 <button
                   type="button"
                   onClick={onViewLockedPass}
                   className="inline-flex h-[54px] items-center justify-center gap-2 rounded-2xl border border-gold-foil/55 bg-gold-foil/12 px-5 text-sm font-bold text-gold-light transition hover:bg-gold-foil/20"
                 >
-                  <Lock className="h-4 w-4 text-gold" />
-                  1 Pass Claimed (#{lockedPass.passCode}) • View
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onOpenClaimVip}
-                  className="btn-3d-gold inline-flex h-[54px] items-center justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold uppercase tracking-wide"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  Claim AIUB VIP Pass
+                  <Eye className="h-4 w-4 text-gold" />
+                  View My Pass ({lockedPass.passCode})
                 </button>
               )}
             </div>
 
-            <p className="mt-3.5 text-[11px] font-medium text-slateMuted/80">
-              1 official pass per device · Self-declared student entry · Independent fan event
+            <p className="mt-3.5 text-[11px] font-medium text-emerald-300/90">
+              Pass Entry OPEN All Night · Self-declared student entry · Independent fan event
             </p>
           </div>
 
@@ -92,7 +82,7 @@ export function PassStationSection({
           <div className="order-1 flex flex-col items-center justify-center lg:order-2 lg:col-span-6">
             <button
               type="button"
-              onClick={lockedPass ? onViewLockedPass : onOpenClaimVip}
+              onClick={onOpenClaimVip}
               className="group relative w-full max-w-[400px] -rotate-3 overflow-hidden rounded-[22px] border-2 border-gold-foil/80 bg-[#090B12] p-5 text-left shadow-[0_30px_65px_rgba(0,0,0,0.68)] transition duration-500 hover:rotate-0 hover:scale-[1.02]"
             >
               {/* Animated metallic sheen sweep */}

@@ -229,31 +229,51 @@ export function HeroSection({
               </div>
             </div>
 
-            {/* Smart 1-Pass-Per-Device Dual CTAs */}
-            <div className="mt-5 flex w-full max-w-[410px] flex-row gap-3 lg:mt-7">
+            {/* Always-Open Dual Pass CTAs */}
+            <div className="mt-5 flex w-full max-w-[410px] flex-col gap-2.5 lg:mt-7">
               {lockedPass ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={onViewLockedPass}
-                    className={`${
-                      isLockedVip ? 'btn-3d-gold' : 'btn-3d-ember'
-                    } inline-flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl px-4 text-xs font-extrabold uppercase tracking-wide sm:text-sm`}
-                  >
-                    <Eye className="h-4 w-4 shrink-0" />
-                    <span className="truncate">View My Pass</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onShareInvite}
-                    className="inline-flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl border border-gold-foil/55 bg-[#151521]/90 px-4 text-xs font-extrabold text-gold-light transition hover:border-gold sm:text-sm"
-                  >
-                    <Share2 className="h-4 w-4 shrink-0 text-gold" />
-                    <span>Invite Friends</span>
-                  </button>
+                  <div className="flex w-full flex-row gap-3">
+                    <button
+                      type="button"
+                      onClick={onViewLockedPass}
+                      className={`${
+                        isLockedVip ? 'btn-3d-gold' : 'btn-3d-ember'
+                      } inline-flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl px-4 text-xs font-extrabold uppercase tracking-wide sm:text-sm`}
+                    >
+                      <Eye className="h-4 w-4 shrink-0" />
+                      <span className="truncate">View My Pass</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onShareInvite}
+                      className="inline-flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl border border-gold-foil/55 bg-[#151521]/90 px-4 text-xs font-extrabold text-gold-light transition hover:border-gold sm:text-sm"
+                    >
+                      <Share2 className="h-4 w-4 shrink-0 text-gold" />
+                      <span>Invite Friends</span>
+                    </button>
+                  </div>
+                  <div className="flex w-full gap-2">
+                    <button
+                      type="button"
+                      onClick={onOpenClaimStandard}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-ember/45 bg-ember/15 px-3 py-2 text-[11px] font-extrabold text-amber-100 transition hover:bg-ember/25 active:scale-95"
+                    >
+                      <Ticket className="h-3.5 w-3.5 shrink-0 text-ember" />
+                      <span>+ Claim Standard Pass</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenClaimVip}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-gold/50 bg-gold/12 px-3 py-2 text-[11px] font-extrabold text-gold-light transition hover:bg-gold/22 active:scale-95"
+                    >
+                      <Crown className="h-3.5 w-3.5 shrink-0 text-gold" />
+                      <span>+ Claim AIUB VIP</span>
+                    </button>
+                  </div>
                 </>
               ) : (
-                <>
+                <div className="flex w-full flex-row gap-3">
                   <button
                     type="button"
                     onClick={onOpenClaimStandard}
@@ -270,14 +290,18 @@ export function HeroSection({
                     <Crown className="h-4 w-4 shrink-0 text-gold" />
                     VIP Passes
                   </button>
-                </>
+                </div>
               )}
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-medium text-slateMuted lg:justify-start">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs font-medium text-slateMuted lg:justify-start">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                Passes OPEN All Night
+              </span>
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="h-3.5 w-3.5 text-ember" />
-                11:00 PM Dhaka (UTC+6)
+                Dhaka (UTC+6)
               </span>
               <span aria-hidden="true">•</span>
               <span>

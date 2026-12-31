@@ -604,19 +604,18 @@ export function PartyApp() {
   }, [demoOffsetMs]);
 
   const openClaim = (mode: PassTier) => {
-    if (lockedPass) {
-      setModalTarget({ kind: 'guest', guest: lockedPass });
-      showToast('1 official pass per device — showing your locked pass!');
-      return;
-    }
     setClaimMode(mode);
     setClaimOpen(true);
   };
 
-  const lockAndShowPass = (guest: GuestEntry, isVipBurst: boolean) => {
-    setLockedPass(guest);
-    lockedPassRef.current = guest;
-    saveLockedLocalPass(guest);
+  const lockAndShowPass = (guest: GuestEntry, isVipBurst: boolean, isAdditional = false) => {
+    const shouldSaveAsDevicePass =
+      !isAdditional || (guest.tier === 'aiub-vip' && lockedPass?.tier !== 'aiub-vip');
+    if (shouldSaveAsDevicePass) {
+      setLockedPass(guest);
+      lockedPassRef.current = guest;
+      saveLockedLocalPass(guest);
+    }
     setGuests((prev) => mergeGuests(prev, [guest]));
     setClaimOpen(false);
     audioEngine.playPassStamp();
@@ -627,6 +626,9 @@ export function PartyApp() {
       skyRef.current?.launchAt(window.innerWidth * 0.5, window.innerHeight * 0.28);
     }
     setModalTarget({ kind: 'guest', guest });
+    if (isAdditional) {
+      showToast(`✓ New pass issued for ${guest.name} — live on Guest List!`);
+    }
     // Refresh live shared cloud list right after pass creation
     window.setTimeout(() => void syncLiveData(false), 600);
   };
@@ -637,18 +639,22 @@ export function PartyApp() {
     role: PartyRole;
     shoutout: string;
   }) => {
-    if (lockedPass) {
-      setClaimOpen(false);
-      setModalTarget({ kind: 'guest', guest: lockedPass });
-      return;
-    }
+    const isAdditional = Boolean(lockedPass);
+    const submitDeviceId = isAdditional
+      ? `extra-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+      : deviceId;
 
     let created: GuestEntry | null = null;
     try {
       const res = await fetch('/api/guests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tier: 'standard', deviceId, ...input }),
+        body: JSON.stringify({
+          tier: 'standard',
+          deviceId: submitDeviceId,
+          isAdditionalPass: isAdditional,
+          ...input,
+        }),
       });
       const ct = res.headers.get('content-type') || '';
       if (ct.includes('application/json')) {
@@ -662,8 +668,8 @@ export function PartyApp() {
           error?: string;
         };
         if (res.status === 409 && data.guest) {
-          showToast('Pass already claimed on this device!');
-          lockAndShowPass(data.guest, false);
+          showToast('Showing your existing pass!');
+          lockAndShowPass(data.guest, false, false);
           return;
         }
         if (res.ok && data.guest) {
@@ -698,7 +704,7 @@ export function PartyApp() {
       setNextStandardCode(`EBBQ-${String(nextNum + 1).padStart(4, '0')}`);
     }
 
-    lockAndShowPass(created, false);
+    lockAndShowPass(created, false, isAdditional);
   };
 
   const handleClaimVip = async (input: {
@@ -709,21 +715,26 @@ export function PartyApp() {
     shoutout: string;
     isAiubStudent: boolean;
   }) => {
-    if (lockedPass) {
-      setClaimOpen(false);
-      setModalTarget({ kind: 'guest', guest: lockedPass });
-      return;
-    }
     if (!input.isAiubStudent) {
       throw new Error('Please check the confirmation box: Yes, I am an AIUB student.');
     }
+
+    const isAdditional = Boolean(lockedPass);
+    const submitDeviceId = isAdditional
+      ? `extra-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+      : deviceId;
 
     let created: GuestEntry | null = null;
     try {
       const res = await fetch('/api/guests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tier: 'aiub-vip', deviceId, ...input }),
+        body: JSON.stringify({
+          tier: 'aiub-vip',
+          deviceId: submitDeviceId,
+          isAdditionalPass: isAdditional,
+          ...input,
+        }),
       });
       const ct = res.headers.get('content-type') || '';
       if (ct.includes('application/json')) {
@@ -737,8 +748,8 @@ export function PartyApp() {
           error?: string;
         };
         if (res.status === 409 && data.guest) {
-          showToast('Pass already claimed on this device!');
-          lockAndShowPass(data.guest, data.guest.tier === 'aiub-vip');
+          showToast('Showing your existing pass!');
+          lockAndShowPass(data.guest, data.guest.tier === 'aiub-vip', false);
           return;
         }
         if (res.ok && data.guest) {
@@ -776,7 +787,7 @@ export function PartyApp() {
       setNextVipCode(`AIUB-VIP-${String(nextNum + 1).padStart(4, '0')}`);
     }
 
-    lockAndShowPass(created, true);
+    lockAndShowPass(created, true, isAdditional);
   };
 
   const handleVotePoll = (pollId: string, optionId: string) => {

@@ -64,6 +64,17 @@ export function ClaimPassModal({
     setRole(mode === 'aiub-vip' ? 'Grill Master' : 'Only Here to Eat');
   }, [mode, open]);
 
+  useEffect(() => {
+    if (open) {
+      setName('');
+      setLocation('');
+      setDepartment('');
+      setShoutout('');
+      setIsAiub(false);
+      setError('');
+    }
+  }, [open]);
+
   if (!open) return null;
 
   const isVip = mode === 'aiub-vip';
@@ -222,12 +233,12 @@ export function ClaimPassModal({
           </span>
         </div>
 
-        {/* Strict 1-Pass-Per-Device Notice */}
-        <div className="mt-3 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-cream/80">
-          <Lock className="h-3.5 w-3.5 shrink-0 text-gold" />
+        {/* Open-Entry All Night Notice */}
+        <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[11px] font-medium text-emerald-100">
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
           <span>
-            <strong className="text-cream">1 official pass per device</strong> — double-check your
-            name before claiming!
+            <strong className="text-emerald-200">Pass Entry OPEN All Night</strong> — Instant live
+            pass + appears on everyone&apos;s Guest List!
           </span>
         </div>
 

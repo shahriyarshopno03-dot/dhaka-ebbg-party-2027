@@ -51,7 +51,7 @@ export const SCHEDULE_MILESTONES: ScheduleMilestone[] = [
   {
     id: 'grilling',
     timeLabel: '11:00 PM',
-    title: 'Entry closes & grilling begins',
+    title: 'Grilling begins • Entry OPEN',
     banglaLabel: 'কয়লায় আগুন লাগলো!',
     description: 'The Dhaka rooftop charcoal pit roars alive. Tongs out, hat-pakha spinning.',
     timestampMs: GRILL_START_MS,

@@ -747,6 +747,16 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
       return () => window.clearInterval(timer);
     }, [inCall]);
 
+    // Lock background scroll while Full-Screen Call Stage is open
+    useEffect(() => {
+      if (!((inCall || joining) && expanded)) return;
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prev;
+      };
+    }, [inCall, joining, expanded]);
+
     // Cleanup on tab close
     useEffect(() => {
       const onLeave = () => {
@@ -954,23 +964,26 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
             role="dialog"
             aria-modal="true"
             aria-label="Dhaka E-BBQ Group Voice Call"
-            className="fixed inset-0 z-[55] flex flex-col justify-between overflow-hidden text-white"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 24%, rgba(16,185,129,0.22) 0%, rgba(10,16,38,0.97) 48%, #040712 100%)',
-            }}
+            className="fixed inset-0 z-[55] flex flex-col justify-between overflow-hidden bg-[#050816] text-white"
           >
+            {/* Ambient Aurora Mesh Orbs (100% opaque backdrop underneath = zero bleed-through!) */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+              <div className="absolute left-1/2 top-[-80px] h-[360px] w-[360px] -translate-x-1/2 rounded-full bg-emerald-500/20 blur-[110px] sm:h-[460px] sm:w-[460px]" />
+              <div className="absolute bottom-[-90px] right-[-60px] h-[340px] w-[340px] rounded-full bg-indigo-600/20 blur-[120px] sm:h-[440px] sm:w-[440px]" />
+              <div className="absolute bottom-[18%] left-[-80px] h-[260px] w-[260px] rounded-full bg-amber-500/10 blur-[110px]" />
+            </div>
+
             {/* Floating reaction bursts inside Call Screen */}
             <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
               {bursts.map((b) => (
                 <div
                   key={b.id}
-                  className="animate-yum-float absolute bottom-28 flex flex-col items-center"
+                  className="animate-yum-float absolute bottom-36 flex flex-col items-center"
                   style={{ left: `${b.leftPct}%` }}
                 >
                   <span className="text-4xl drop-shadow-xl">{b.emoji}</span>
                   {b.sender && (
-                    <span className="mt-0.5 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white/90">
+                    <span className="mt-0.5 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-bold text-white/95">
                       {b.sender.split(/\s+/)[0]}
                     </span>
                   )}
@@ -978,190 +991,279 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
               ))}
             </div>
 
-            {/* Call Top Header */}
-            <div className="relative z-10 flex items-center justify-between gap-2 border-b border-white/10 bg-black/25 px-3.5 py-3 sm:px-6">
+            {/* Sleek Frosted Call Top Header */}
+            <div className="relative z-10 flex items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.03] px-4 py-3.5 backdrop-blur-md sm:px-6">
               <button
                 type="button"
                 onClick={() => setExpanded(false)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/20 active:scale-95"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-white/20 active:scale-95"
               >
                 <MessageCircle className="h-3.5 w-3.5 text-emerald-300" />
                 <span>Chat</span>
               </button>
 
               <div className="flex min-w-0 flex-col items-center text-center">
-                <div className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-                  <h2 className="truncate text-sm font-extrabold tracking-tight sm:text-base">
-                    Dhaka E-BBQ Group Call
-                  </h2>
-                </div>
-                <div className="mt-0.5 flex items-center gap-2 text-[10px] font-semibold text-emerald-200/90">
+                <h2 className="truncate text-sm font-extrabold tracking-tight text-white sm:text-base">
+                  Dhaka E-BBQ Call
+                </h2>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-semibold text-emerald-200/90">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
                   <span className="tabular-nums font-mono">
                     {connStatus === 'connecting' ? 'Connecting…' : fmtDuration(callSeconds)}
                   </span>
-                  <span>•</span>
-                  <span className="inline-flex items-center gap-1">
-                    <Wifi className="h-2.5 w-2.5" />
-                    {connStatus === 'listen' ? 'Listen Only' : 'HD 48kHz Opus'}
+                  <span className="rounded bg-emerald-500/20 px-1.5 py-[1px] font-mono text-[9px] font-black uppercase text-emerald-300 ring-1 ring-emerald-400/35">
+                    {connStatus === 'listen' ? 'Listen' : 'HD'}
                   </span>
-                  <span>•</span>
-                  <span>{peers.length} in call</span>
+                  <span className="text-white/50">•</span>
+                  <span className="text-white/80">{peers.length} live</span>
                 </div>
               </div>
 
               <button
                 type="button"
                 onClick={() => setShowGameInCall((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-black transition active:scale-95 ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-black transition active:scale-95 ${
                   showGameInCall
                     ? 'bg-gold text-[#1A1002] shadow-[0_0_18px_rgba(255,202,98,0.45)]'
                     : 'border border-gold/50 bg-gold/15 text-gold-light hover:bg-gold/25'
                 }`}
               >
                 <Trophy className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Adda Game</span>
-                <span className="sm:hidden">Game</span>
+                <span>Game</span>
               </button>
             </div>
 
-            {/* Center Stage: Avatars + Optional In-Call Adda Game */}
-            <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-center lg:gap-6">
-              {/* Caller Avatars Grid */}
+            {/* Center Stage: Frameless Luxury Avatars (1–2 peers) or Frosted Cards (3+) */}
+            <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-6 lg:flex-row lg:items-center lg:justify-center lg:gap-8">
               <div className="flex flex-1 flex-col items-center justify-center">
-                <div className={`grid w-full gap-4 sm:gap-5 ${gridCols}`}>
-                  {peers.map((peer) => {
-                    const isMe = peer.peerId === myPeerId;
-                    const amp = peer.muted ? 0 : volumeMap[peer.peerId] || 0;
-                    const isSpeaking = amp > 0.12;
-                    const isVip = peer.tier === 'aiub-vip';
-                    const ring1Scale = 1 + amp * 0.24;
-                    const ring2Scale = 1 + amp * 0.42;
+                {peers.length <= 2 ? (
+                  <div
+                    className={`flex w-full items-center justify-center gap-8 sm:gap-14 ${
+                      peers.length === 2 ? 'flex-row flex-wrap' : 'flex-col'
+                    }`}
+                  >
+                    {peers.map((peer) => {
+                      const isMe = peer.peerId === myPeerId;
+                      const amp = peer.muted ? 0 : volumeMap[peer.peerId] || 0;
+                      const isSpeaking = amp > 0.12;
+                      const isVip = peer.tier === 'aiub-vip';
+                      const ring1Scale = 1 + amp * 0.25;
+                      const ring2Scale = 1 + amp * 0.45;
 
-                    return (
-                      <div
-                        key={peer.peerId}
-                        className="relative flex flex-col items-center rounded-3xl border border-white/10 bg-white/[0.04] px-3 py-5 text-center"
-                      >
-                        {peer.handRaised && (
-                          <span className="absolute left-3 top-3 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-black text-[#1A1002] shadow">
-                            ✋ Raised
-                          </span>
-                        )}
-
-                        {/* Acoustic Ripple Rings + Avatar */}
-                        <div className="relative flex h-24 w-24 items-center justify-center sm:h-28 sm:w-28">
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 rounded-full border-2 border-emerald-400/50 transition-transform duration-100"
-                            style={{
-                              transform: `scale(${ring2Scale})`,
-                              opacity: isSpeaking ? Math.min(0.65, amp) : 0,
-                            }}
-                          />
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 rounded-full border-2 border-emerald-300/80 transition-transform duration-100"
-                            style={{
-                              transform: `scale(${ring1Scale})`,
-                              opacity: isSpeaking ? Math.min(0.95, amp + 0.2) : 0,
-                            }}
-                          />
-
-                          <div
-                            className={`relative flex h-20 w-20 items-center justify-center rounded-full text-3xl font-black shadow-2xl transition-all sm:h-24 sm:w-24 ${
-                              isSpeaking
-                                ? 'ring-4 ring-emerald-400'
-                                : isVip
-                                  ? 'ring-2 ring-gold/75'
-                                  : 'ring-2 ring-white/20'
-                            } ${
-                              isVip
-                                ? 'bg-gradient-to-br from-gold-light via-gold to-amber-600 text-[#1A1002]'
-                                : 'bg-gradient-to-br from-cyan-400 via-blue-500 to-indigo-600 text-white'
-                            }`}
-                          >
-                            {peer.name.slice(0, 1).toUpperCase()}
-
-                            <span
-                              className={`absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-full ring-2 ring-[#070B19] ${
-                                peer.muted
-                                  ? 'bg-red-600 text-white'
-                                  : 'bg-emerald-500 text-[#041812]'
-                              }`}
-                            >
-                              {peer.muted ? (
-                                <MicOff className="h-3.5 w-3.5" />
-                              ) : (
-                                <Mic className="h-3.5 w-3.5" />
-                              )}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="mt-3 flex max-w-full items-center gap-1">
-                          {isVip && <Crown className="h-3.5 w-3.5 shrink-0 text-gold" />}
-                          <span className="truncate text-sm font-extrabold text-white">
-                            {peer.name}
-                            {isMe ? ' (You)' : ''}
-                          </span>
-                        </div>
-
-                        {/* Live 5-Bar Mini Voice Wave under speaking avatars */}
-                        <div className="mt-1 flex h-4 items-center justify-center gap-[3px]">
-                          {isSpeaking ? (
-                            [0.45, 0.9, 1, 0.7, 0.5].map((mul, idx) => (
-                              <span
-                                key={idx}
-                                className="w-[3px] rounded-full bg-emerald-400 transition-all duration-100"
-                                style={{ height: `${Math.max(4, Math.round(amp * 14 * mul))}px` }}
-                              />
-                            ))
-                          ) : (
-                            <span className="text-[11px] font-medium text-slateMuted">
-                              {peer.muted ? 'Muted' : peer.role}
+                      return (
+                        <div key={peer.peerId} className="relative flex flex-col items-center text-center">
+                          {peer.handRaised && (
+                            <span className="mb-2 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-black text-[#1A1002] shadow">
+                              ✋ Hand Raised
                             </span>
                           )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
 
-                {/* Alone-on-Call Invite Helper */}
-                {peers.length <= 1 && (
-                  <div className="mt-5 flex flex-col items-center gap-2 text-center">
-                    <p className="font-bangla text-xs text-amber-100/90">
-                      এখন তুমিই প্রথম কলে! বন্ধুদের চ্যাটে ডাকো আর একসাথে আড্ডা ও A–Z গেম খেলো!
-                    </p>
-                    {onSendChatNotice && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSendChatNotice(
-                            `📞 Ami Dhaka E-BBQ Live Voice Call-e achi! Shobai join dao + A–Z player game kheli! 🎙️🔥`
-                          );
-                          audioEngine.playChatPop();
-                          onToast('Call invite sent to Live Chat! 📞');
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/60 bg-emerald-500/20 px-4 py-2 text-xs font-extrabold text-emerald-200 transition hover:bg-emerald-500/30 active:scale-95"
-                      >
-                        <PhoneCall className="h-3.5 w-3.5" />
-                        Invite friends in Chat
-                      </button>
-                    )}
+                          {/* Avatar + Soft Breathing Halo + Acoustic Ripple Rings */}
+                          <div className="relative flex h-36 w-36 items-center justify-center sm:h-40 sm:w-40">
+                            <span
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute inset-1 animate-pulse rounded-full blur-2xl ${
+                                isVip ? 'bg-gold/25' : 'bg-emerald-400/20'
+                              }`}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 rounded-full border-2 border-emerald-400/45 transition-transform duration-100"
+                              style={{
+                                transform: `scale(${ring2Scale})`,
+                                opacity: isSpeaking ? Math.min(0.65, amp) : 0,
+                              }}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-2 rounded-full border-2 border-emerald-300/80 transition-transform duration-100"
+                              style={{
+                                transform: `scale(${ring1Scale})`,
+                                opacity: isSpeaking ? Math.min(0.95, amp + 0.2) : 0,
+                              }}
+                            />
+
+                            <div
+                              className={`relative flex h-28 w-28 items-center justify-center rounded-full text-5xl font-black shadow-[0_20px_50px_rgba(0,0,0,0.6)] transition-all sm:h-32 sm:w-32 ${
+                                isSpeaking
+                                  ? 'ring-4 ring-emerald-400'
+                                  : isVip
+                                    ? 'ring-[3px] ring-gold/80'
+                                    : 'ring-[3px] ring-white/25'
+                              } ${
+                                isVip
+                                  ? 'bg-gradient-to-br from-gold-light via-gold to-amber-600 text-[#1A1002]'
+                                  : 'bg-gradient-to-br from-cyan-400 via-blue-500 to-indigo-600 text-white'
+                              }`}
+                            >
+                              {peer.name.slice(0, 1).toUpperCase()}
+
+                              <span
+                                className={`absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full shadow-lg ring-[3px] ring-[#050816] ${
+                                  peer.muted
+                                    ? 'bg-red-500 text-white'
+                                    : 'bg-emerald-500 text-[#041812]'
+                                }`}
+                              >
+                                {peer.muted ? (
+                                  <MicOff className="h-4 w-4" />
+                                ) : (
+                                  <Mic className="h-4 w-4" />
+                                )}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="mt-4 flex items-center gap-1.5">
+                            {isVip && <Crown className="h-4 w-4 shrink-0 text-gold" />}
+                            <span className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+                              {peer.name}
+                              {isMe ? ' (You)' : ''}
+                            </span>
+                          </div>
+
+                          <div className="mt-1.5 flex h-5 items-center justify-center gap-[3px]">
+                            {isSpeaking ? (
+                              [0.45, 0.9, 1, 0.7, 0.5].map((mul, idx) => (
+                                <span
+                                  key={idx}
+                                  className="w-[3.5px] rounded-full bg-emerald-400 transition-all duration-100"
+                                  style={{ height: `${Math.max(5, Math.round(amp * 18 * mul))}px` }}
+                                />
+                              ))
+                            ) : (
+                              <span className="text-xs font-medium text-white/60">
+                                {peer.muted ? 'Mic muted' : peer.role}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className={`grid w-full gap-4 sm:gap-5 ${gridCols}`}>
+                    {peers.map((peer) => {
+                      const isMe = peer.peerId === myPeerId;
+                      const amp = peer.muted ? 0 : volumeMap[peer.peerId] || 0;
+                      const isSpeaking = amp > 0.12;
+                      const isVip = peer.tier === 'aiub-vip';
+                      const ring1Scale = 1 + amp * 0.24;
+                      const ring2Scale = 1 + amp * 0.42;
+
+                      return (
+                        <div
+                          key={peer.peerId}
+                          className="relative flex flex-col items-center rounded-3xl border border-white/10 bg-white/[0.05] px-4 py-5 text-center backdrop-blur-md"
+                        >
+                          {peer.handRaised && (
+                            <span className="absolute left-3 top-3 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#1A1002] shadow">
+                              ✋ Raised
+                            </span>
+                          )}
+
+                          <div className="relative flex h-24 w-24 items-center justify-center sm:h-28 sm:w-28">
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 rounded-full border-2 border-emerald-400/50 transition-transform duration-100"
+                              style={{
+                                transform: `scale(${ring2Scale})`,
+                                opacity: isSpeaking ? Math.min(0.65, amp) : 0,
+                              }}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 rounded-full border-2 border-emerald-300/80 transition-transform duration-100"
+                              style={{
+                                transform: `scale(${ring1Scale})`,
+                                opacity: isSpeaking ? Math.min(0.95, amp + 0.2) : 0,
+                              }}
+                            />
+
+                            <div
+                              className={`relative flex h-20 w-20 items-center justify-center rounded-full text-3xl font-black shadow-2xl transition-all sm:h-24 sm:w-24 ${
+                                isSpeaking
+                                  ? 'ring-4 ring-emerald-400'
+                                  : isVip
+                                    ? 'ring-2 ring-gold/75'
+                                    : 'ring-2 ring-white/20'
+                              } ${
+                                isVip
+                                  ? 'bg-gradient-to-br from-gold-light via-gold to-amber-600 text-[#1A1002]'
+                                  : 'bg-gradient-to-br from-cyan-400 via-blue-500 to-indigo-600 text-white'
+                              }`}
+                            >
+                              {peer.name.slice(0, 1).toUpperCase()}
+
+                              <span
+                                className={`absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-full ring-2 ring-[#050816] ${
+                                  peer.muted
+                                    ? 'bg-red-500 text-white'
+                                    : 'bg-emerald-500 text-[#041812]'
+                                }`}
+                              >
+                                {peer.muted ? (
+                                  <MicOff className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Mic className="h-3.5 w-3.5" />
+                                )}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="mt-3 flex max-w-full items-center gap-1">
+                            {isVip && <Crown className="h-3.5 w-3.5 shrink-0 text-gold" />}
+                            <span className="truncate text-sm font-extrabold text-white">
+                              {peer.name}
+                              {isMe ? ' (You)' : ''}
+                            </span>
+                          </div>
+
+                          <div className="mt-1 flex h-4 items-center justify-center gap-[3px]">
+                            {isSpeaking ? (
+                              [0.45, 0.9, 1, 0.7, 0.5].map((mul, idx) => (
+                                <span
+                                  key={idx}
+                                  className="w-[3px] rounded-full bg-emerald-400 transition-all duration-100"
+                                  style={{ height: `${Math.max(4, Math.round(amp * 14 * mul))}px` }}
+                                />
+                              ))
+                            ) : (
+                              <span className="text-[11px] font-medium text-white/60">
+                                {peer.muted ? 'Muted' : peer.role}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
-                <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/30 px-3 py-1 text-[10px] font-semibold text-slateMuted">
-                  <ShieldCheck className="h-3 w-3 text-emerald-400" />
-                  Encrypted peer-to-peer HD voice • {noiseFilter ? 'Noise Filter ON' : 'Natural Audio'}
-                </div>
+                {/* Sleek Invite Button only (no noisy Bangla sentence) */}
+                {peers.length <= 1 && onSendChatNotice && (
+                  <div className="mt-7 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSendChatNotice(
+                          `📞 Ami Dhaka E-BBQ Live Voice Call-e achi! Shobai join dao + A–Z player game kheli! 🎙️🔥`
+                        );
+                        audioEngine.playChatPop();
+                        onToast('Call invite sent to Live Chat! 📞');
+                      }}
+                      className="inline-flex items-center gap-2 rounded-full border border-emerald-400/50 bg-emerald-500/15 px-5 py-2.5 text-xs font-extrabold text-emerald-200 shadow-[0_8px_28px_rgba(16,185,129,0.22)] backdrop-blur-md transition hover:bg-emerald-500/25 active:scale-95"
+                    >
+                      <PhoneCall className="h-3.5 w-3.5" />
+                      Invite friends in Chat
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Built-In In-Call Synced Adda Game Panel */}
               {showGameInCall && (
-                <div className="guest-scroll mt-4 w-full shrink-0 lg:mt-0 lg:max-h-[calc(100vh-190px)] lg:w-[420px] lg:overflow-y-auto">
+                <div className="guest-scroll mt-5 w-full shrink-0 lg:mt-0 lg:max-h-[calc(100vh-220px)] lg:w-[420px] lg:overflow-y-auto">
                   <LiveAddaGame
                     currentPass={currentPass}
                     guests={guests}
@@ -1176,10 +1278,18 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
               )}
             </div>
 
-            {/* Authentic Messenger / Instagram Bottom Control Dock */}
-            <div className="relative z-20 border-t border-white/10 bg-black/45 px-3 pb-5 pt-3.5 sm:px-6">
+            {/* Subtle Encryption Pill tucked right above the dock */}
+            <div className="relative z-10 flex justify-center pb-2.5">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-white/45">
+                <ShieldCheck className="h-3 w-3 text-emerald-400/75" />
+                Encrypted HD 48kHz Opus • {noiseFilter ? 'Noise Filter ON' : 'Natural Audio'}
+              </span>
+            </div>
+
+            {/* Luxury Frosted Messenger / Instagram Bottom Control Dock */}
+            <div className="relative z-20 rounded-t-[30px] border-t border-white/12 bg-[#0B1022]/95 px-3 pb-6 pt-4 shadow-[0_-18px_50px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:px-6">
               {showReactBar && (
-                <div className="mx-auto mb-3 flex w-fit items-center gap-2 rounded-full border border-white/15 bg-[#10172D] px-3 py-1.5 shadow-2xl">
+                <div className="mx-auto mb-3.5 flex w-fit items-center gap-1.5 rounded-full border border-white/15 bg-[#121A33] px-3 py-1.5 shadow-2xl">
                   {CALL_REACTIONS.map((emoji) => (
                     <button
                       key={emoji}
@@ -1194,20 +1304,21 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
                 </div>
               )}
 
-              <div className="mx-auto flex max-w-[680px] flex-wrap items-center justify-center gap-3 sm:gap-5">
+              {/* 6-Button Balanced Utility Row */}
+              <div className="mx-auto grid max-w-[560px] grid-cols-6 gap-1.5 sm:flex sm:items-center sm:justify-center sm:gap-5">
                 {/* 1. Mute / Unmute */}
                 <button
                   type="button"
                   onClick={toggleMute}
-                  className="flex flex-col items-center gap-1"
+                  className="flex flex-col items-center gap-1.5"
                 >
                   <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
+                    className={`flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
                       listenOnly
                         ? 'bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-400/50'
                         : muted
                           ? 'bg-white text-[#0D1326]'
-                          : 'bg-white/15 text-white hover:bg-white/25'
+                          : 'bg-white/12 text-white hover:bg-white/22'
                     }`}
                   >
                     {listenOnly ? (
@@ -1218,7 +1329,7 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
                       <Mic className="h-5 w-5" />
                     )}
                   </span>
-                  <span className="text-[10px] font-bold text-white/80">
+                  <span className="text-[10px] font-bold text-white/75">
                     {listenOnly ? 'Listen' : muted ? 'Unmute' : 'Mute'}
                   </span>
                 </button>
@@ -1227,18 +1338,18 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
                 <button
                   type="button"
                   onClick={toggleSpeaker}
-                  className="flex flex-col items-center gap-1"
+                  className="flex flex-col items-center gap-1.5"
                 >
                   <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
+                    className={`flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
                       speakerMuted
                         ? 'bg-red-500/30 text-red-200 ring-1 ring-red-400/60'
-                        : 'bg-white/15 text-white hover:bg-white/25'
+                        : 'bg-white/12 text-white hover:bg-white/22'
                     }`}
                   >
                     {speakerMuted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
                   </span>
-                  <span className="text-[10px] font-bold text-white/80">
+                  <span className="text-[10px] font-bold text-white/75">
                     {speakerMuted ? 'Muted' : speakerBoost < 1 ? '65%' : 'Speaker'}
                   </span>
                 </button>
@@ -1247,85 +1358,86 @@ export const RooftopVoiceCall = forwardRef<VoiceCallHandle, RooftopVoiceCallProp
                 <button
                   type="button"
                   onClick={() => void toggleNoiseFilter()}
-                  className="flex flex-col items-center gap-1"
+                  className="flex flex-col items-center gap-1.5"
                 >
                   <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
+                    className={`flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
                       noiseFilter
                         ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/50'
-                        : 'bg-white/15 text-white/75 hover:bg-white/25'
+                        : 'bg-white/12 text-white/75 hover:bg-white/22'
                     }`}
                   >
                     <Sparkles className="h-5 w-5" />
                   </span>
-                  <span className="text-[10px] font-bold text-white/80">Crisp</span>
+                  <span className="text-[10px] font-bold text-white/75">Crisp</span>
                 </button>
 
                 {/* 4. Raise Hand */}
                 <button
                   type="button"
                   onClick={toggleHand}
-                  className="flex flex-col items-center gap-1"
+                  className="flex flex-col items-center gap-1.5"
                 >
                   <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
+                    className={`flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
                       handRaised
                         ? 'bg-amber-400 text-[#1A1002]'
-                        : 'bg-white/15 text-white hover:bg-white/25'
+                        : 'bg-white/12 text-white hover:bg-white/22'
                     }`}
                   >
                     <Hand className="h-5 w-5" />
                   </span>
-                  <span className="text-[10px] font-bold text-white/80">Hand</span>
+                  <span className="text-[10px] font-bold text-white/75">Hand</span>
                 </button>
 
                 {/* 5. React */}
                 <button
                   type="button"
                   onClick={() => setShowReactBar((v) => !v)}
-                  className="flex flex-col items-center gap-1"
+                  className="flex flex-col items-center gap-1.5"
                 >
                   <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
+                    className={`flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
                       showReactBar
                         ? 'bg-pink-500 text-white'
-                        : 'bg-white/15 text-white hover:bg-white/25'
+                        : 'bg-white/12 text-white hover:bg-white/22'
                     }`}
                   >
                     <Smile className="h-5 w-5" />
                   </span>
-                  <span className="text-[10px] font-bold text-white/80">React</span>
+                  <span className="text-[10px] font-bold text-white/75">React</span>
                 </button>
 
                 {/* 6. Adda Game */}
                 <button
                   type="button"
                   onClick={() => setShowGameInCall((v) => !v)}
-                  className="flex flex-col items-center gap-1"
+                  className="flex flex-col items-center gap-1.5"
                 >
                   <span
-                    className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
+                    className={`flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90 sm:h-14 sm:w-14 ${
                       showGameInCall
                         ? 'bg-gold text-[#1A1002]'
-                        : 'bg-white/15 text-white hover:bg-white/25'
+                        : 'bg-white/12 text-white hover:bg-white/22'
                     }`}
                   >
                     <Trophy className="h-5 w-5" />
                   </span>
-                  <span className="text-[10px] font-bold text-white/80">Game</span>
+                  <span className="text-[10px] font-bold text-white/75">Game</span>
                 </button>
+              </div>
 
-                {/* 7. Red End Call Button */}
+              {/* Signature Centered Messenger Crimson Red End Call Button */}
+              <div className="mt-4 flex flex-col items-center gap-1">
                 <button
                   type="button"
                   onClick={() => void leaveCall(false)}
-                  className="flex flex-col items-center gap-1"
+                  aria-label="End Call"
+                  className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-rose-600 text-white shadow-[0_10px_28px_rgba(239,68,68,0.55)] transition hover:brightness-110 active:scale-90 sm:h-16 sm:w-16"
                 >
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-red-600 text-white shadow-[0_0_24px_rgba(220,38,38,0.55)] transition hover:bg-red-500 active:scale-90 sm:h-14 sm:w-14">
-                    <PhoneOff className="h-5 w-5" />
-                  </span>
-                  <span className="text-[10px] font-bold text-red-300">End</span>
+                  <PhoneOff className="h-6 w-6" />
                 </button>
+                <span className="text-[10px] font-bold text-red-300/90">End Call</span>
               </div>
             </div>
           </div>
