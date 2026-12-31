@@ -9,6 +9,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "^6.0.2",
+    "@fontsource/hind-siliguri": "^6.0.0",
+    "@fontsource/jetbrains-mono": "^6.0.2",
+    "@fontsource/outfit": "^6.0.1",
+    "@fontsource/permanent-marker": "^6.0.0",
     "lucide-react": "^0.511.0",
     "next": "^15.3.3",
     "react": "^19.1.0",

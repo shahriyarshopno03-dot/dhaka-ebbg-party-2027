@@ -4,88 +4,111 @@
 
 :root {
   color-scheme: dark;
-  --font-display: 'Barlow Condensed', 'Impact', 'Arial Narrow', sans-serif;
-  --font-sans: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
-  --font-bangla: 'Hind Siliguri', 'Noto Sans Bengali', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 html {
   scroll-behavior: smooth;
-  background-color: #090e1d;
-  color: #fff4dc;
+  scroll-padding-top: 96px;
+  background-color: #0a0e1c;
+  color: #fff2d7;
   overflow-x: hidden;
 }
 
 body {
-  background-color: #090e1d;
-  color: #fff4dc;
+  background-color: #0a0e1c;
+  color: #fff2d7;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.studio-card {
+  background: #121729;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 22px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.countdown-tile {
+  background: linear-gradient(155deg, #212842 0%, #141a2f 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .hero-art-mask {
   -webkit-mask-image:
     linear-gradient(to right, transparent 0%, #000 18%, #000 94%, transparent 100%),
-    linear-gradient(to bottom, transparent 0%, #000 14%, #000 84%, transparent 100%);
+    linear-gradient(to bottom, transparent 0%, #000 12%, #000 84%, transparent 100%);
   -webkit-mask-composite: source-in;
   mask-image:
     linear-gradient(to right, transparent 0%, #000 18%, #000 94%, transparent 100%),
-    linear-gradient(to bottom, transparent 0%, #000 14%, #000 84%, transparent 100%);
+    linear-gradient(to bottom, transparent 0%, #000 12%, #000 84%, transparent 100%);
   mask-composite: intersect;
 }
 
-.title-shadow {
-  text-shadow: 0 6px 0 #742614, 0 14px 28px rgba(0, 0, 0, 0.55);
+.title-shadow-cream {
+  text-shadow: 0 5px 0 #6e2e1d, 0 10px 24px rgba(6, 8, 18, 0.72);
+}
+
+.title-shadow-ember {
+  text-shadow: 0 5px 0 #8a2614, 0 10px 24px rgba(6, 8, 18, 0.72);
 }
 
 .btn-3d-ember {
-  box-shadow: 0 5px 0 #a93511, 0 12px 24px rgba(255, 100, 40, 0.28);
+  background: linear-gradient(108deg, #ff8636 0%, #ff6029 100%);
+  color: #140b05;
+  box-shadow: 0 4px 0 #a33116, 0 10px 24px rgba(255, 97, 29, 0.24);
   transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
 }
 
 .btn-3d-ember:hover {
   filter: brightness(1.08);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
 
 .btn-3d-ember:active {
-  transform: translateY(3px);
-  box-shadow: 0 2px 0 #a93511;
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #a33116;
 }
 
 .btn-3d-gold {
-  background: linear-gradient(135deg, #fceab0 0%, #e8ba4c 45%, #c79025 100%);
-  color: #140e02;
-  box-shadow: 0 5px 0 #8a6112, 0 12px 26px rgba(232, 186, 76, 0.24);
+  background: linear-gradient(105deg, #ffca62 0%, #fff0b5 48%, #e4a33d 100%);
+  color: #161004;
+  box-shadow: 0 4px 0 #865b22, 0 10px 26px rgba(232, 186, 76, 0.24);
   transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
 }
 
 .btn-3d-gold:hover {
   filter: brightness(1.06);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
 
 .btn-3d-gold:active {
-  transform: translateY(3px);
-  box-shadow: 0 2px 0 #8a6112;
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #865b22;
 }
 
-.vip-foil-surface {
+.vip-banner-surface {
   background:
-    radial-gradient(circle at 88% 12%, rgba(248, 220, 136, 0.14), transparent 46%),
-    radial-gradient(circle at 12% 92%, rgba(232, 186, 76, 0.08), transparent 45%),
-    #0a0c14;
+    radial-gradient(at 78% -45%, rgba(168, 118, 52, 0.34), transparent 58%),
+    linear-gradient(128deg, #171824 0%, #0d111e 100%);
+  border: 1px solid rgba(212, 162, 76, 0.48);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 224, 150, 0.12);
 }
 
 .guest-scroll::-webkit-scrollbar {
-  width: 6px;
+  width: 5px;
 }
 .guest-scroll::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.03);
   border-radius: 999px;
 }
 .guest-scroll::-webkit-scrollbar-thumb {
-  background: rgba(248, 193, 70, 0.32);
+  background: rgba(255, 202, 98, 0.28);
   border-radius: 999px;
+}
+
+/* Crisp tabular numerals for live counters & Dhaka clock */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

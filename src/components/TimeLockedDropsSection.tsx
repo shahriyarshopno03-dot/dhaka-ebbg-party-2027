@@ -12,11 +12,7 @@ import {
   Send,
   Clock,
 } from 'lucide-react';
-import {
-  TIME_DROPS,
-  formatShortCountdown,
-  getCountdown,
-} from '@/lib/dhaka-time';
+import { TIME_DROPS, formatShortCountdown, getCountdown } from '@/lib/dhaka-time';
 import { audioEngine } from '@/lib/audio-engine';
 import type { LanternWish } from '@/lib/types';
 
@@ -65,7 +61,10 @@ export function TimeLockedDropsSection({
       return;
     }
     setSendingLantern(true);
-    const ok = await onAddLantern(lanternName.trim() || defaultName || 'Dhaka Friend', lanternWish.trim());
+    const ok = await onAddLantern(
+      lanternName.trim() || defaultName || 'Dhaka Friend',
+      lanternWish.trim()
+    );
     setSendingLantern(false);
     if (ok) {
       setLanternWish('');
@@ -90,27 +89,28 @@ export function TimeLockedDropsSection({
   };
 
   return (
-    <section id="drops" className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
-      <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+    <section id="drops" className="mx-auto max-w-[1220px] px-4 py-10 sm:px-6 sm:py-14">
+      <div className="mb-7 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <span className="text-xs font-bold uppercase tracking-[0.14em] text-gold">
+          <span className="text-xs font-extrabold uppercase tracking-[0.16em] text-gold">
             Time-Locked Midnight Vault • Dhaka Time (UTC+6)
           </span>
-          <h2 className="mt-1 font-display text-3xl font-extrabold uppercase tracking-wide text-cream sm:text-5xl">
+          <h2 className="mt-1 font-display text-4xl font-black uppercase tracking-tight text-cream sm:text-5xl">
             31st Night Surprise Drops
           </h2>
-          <p className="mt-1 max-w-2xl text-sm text-cream/75">
-            Zero spoilers early—each surprise automatically unlocks on its exact Dhaka Time milestone
+          <p className="mt-1.5 max-w-xl text-sm text-slateMuted">
+            Zero spoilers early—each surprise unlocks automatically at its exact Dhaka milestone
             tonight.
           </p>
         </div>
-        <div className="inline-flex items-center gap-2 self-start rounded-full border border-gold/35 bg-charcoal px-3.5 py-1.5 font-mono text-xs font-bold text-gold-light">
+        <div className="tabular-nums inline-flex items-center gap-2 self-start rounded-full border border-gold/35 bg-charcoal px-4 py-2 font-mono text-xs font-bold text-gold-light">
           <Clock className="h-3.5 w-3.5 text-gold" />
           {unlockedCount} / {TIME_DROPS.length} UNLOCKED
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+      {/* Symmetric 2-row grid: Row 1 (3 equal cards), Row 2 (2-col Sky Lanterns + 1-col Dinner Receipt) */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
         {[
           TIME_DROPS[0],
           TIME_DROPS[1],
@@ -124,28 +124,28 @@ export function TimeLockedDropsSection({
           return (
             <div
               key={drop.id}
-              className={`relative flex flex-col overflow-hidden rounded-2xl border p-5 transition ${
+              className={`relative flex flex-col gap-4 overflow-hidden rounded-[22px] border p-5 transition sm:p-6 ${
                 isUnlocked
-                  ? 'border-gold/60 bg-charcoal shadow-[0_0_28px_rgba(248,193,70,0.14)]'
-                  : 'border-white/10 bg-[#0E1426]'
+                  ? 'border-gold/55 bg-charcoal shadow-[0_0_32px_rgba(255,202,98,0.12)]'
+                  : 'border-white/[0.11] bg-[#101526]'
               } ${drop.id === 'sky-lanterns' ? 'md:col-span-2 lg:col-span-2' : ''}`}
             >
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 items-start gap-3">
                   <span
-                    className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
                       isUnlocked
-                        ? 'bg-gold/20 text-gold ring-1 ring-gold/50'
-                        : 'bg-white/5 text-cream/45 ring-1 ring-white/10'
+                        ? 'bg-gold/18 text-gold ring-1 ring-gold/45'
+                        : 'bg-white/[0.05] text-cream/45 ring-1 ring-white/10'
                     }`}
                   >
                     {getIcon(drop.id)}
                   </span>
-                  <div>
+                  <div className="min-w-0">
                     <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-ember">
                       {drop.timeLabel} • Dhaka
                     </div>
-                    <h3 className="font-display text-2xl font-extrabold uppercase leading-tight text-cream">
+                    <h3 className="mt-0.5 font-display text-[1.6rem] font-black uppercase leading-[1.06] text-cream">
                       {drop.title}
                     </h3>
                   </div>
@@ -154,7 +154,7 @@ export function TimeLockedDropsSection({
                   className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${
                     isUnlocked
                       ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
-                      : 'bg-white/5 text-cream/65 ring-1 ring-white/15'
+                      : 'bg-white/[0.05] text-slateMuted ring-1 ring-white/12'
                   }`}
                 >
                   {isUnlocked ? <Unlock className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
@@ -163,23 +163,26 @@ export function TimeLockedDropsSection({
               </div>
 
               {!isUnlocked ? (
-                <div className="mt-5 flex flex-1 flex-col justify-between gap-4">
-                  <p className="text-sm leading-relaxed text-cream/60">{drop.teaser}</p>
-                  <div className="flex items-center justify-between rounded-xl border border-dashed border-white/15 bg-night/80 px-3.5 py-2.5">
-                    <span className="font-bangla text-xs font-semibold text-gold-light/85">
+                <div className="flex flex-1 flex-col justify-between gap-4">
+                  <p className="text-sm leading-relaxed text-slateMuted">{drop.teaser}</p>
+
+                  {/* Bug Fix #2: Clean stacked spacing — ZERO collision between Bangla subtitle & countdown */}
+                  <div className="flex flex-col gap-2 rounded-2xl border border-dashed border-white/15 bg-night/85 px-4 py-3.5">
+                    <span className="font-bangla text-[13px] font-semibold leading-snug text-gold-light/90">
                       {drop.banglaTitle}
                     </span>
-                    <span className="font-mono text-xs font-bold text-gold">
+                    <span className="tabular-nums inline-flex items-center gap-1.5 font-mono text-xs font-bold text-gold">
+                      <Lock className="h-3 w-3 text-ember" />
                       Unlocks in {formatShortCountdown(cd)}
                     </span>
                   </div>
                 </div>
               ) : (
-                <div className="mt-4 flex flex-1 flex-col gap-3">
+                <div className="flex flex-1 flex-col gap-4">
                   <p className="text-sm text-cream/85">{drop.unlockedSubtitle}</p>
 
                   {drop.id === 'dj-deck' && (
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2.5">
                       {DJ_PADS.map((pad) => (
                         <button
                           key={pad.id}
@@ -188,18 +191,20 @@ export function TimeLockedDropsSection({
                           className={`rounded-xl border px-3 py-3 text-left transition ${
                             activePad === pad.id
                               ? 'scale-[0.97] border-gold bg-gold text-[#140E02]'
-                              : 'border-white/15 bg-night text-cream hover:border-ember'
+                              : 'border-white/12 bg-night text-cream hover:border-ember'
                           }`}
                         >
                           <div className="text-xs font-extrabold uppercase">{pad.label}</div>
-                          <div className="font-bangla text-[11px] opacity-80">{pad.sub}</div>
+                          <div className="mt-0.5 font-bangla text-[11px] opacity-85">
+                            {pad.sub}
+                          </div>
                         </button>
                       ))}
                     </div>
                   )}
 
                   {drop.id === 'naga-glaze' && (
-                    <div className="space-y-3 rounded-xl border border-ember/30 bg-night/85 p-3.5 text-xs text-cream/85">
+                    <div className="space-y-3 rounded-xl border border-ember/30 bg-night/85 p-4 text-xs text-cream/85">
                       <ul className="space-y-1.5 leading-relaxed">
                         <li>• 3 tbsp melted butter + 1 tbsp honey</li>
                         <li>• 1/2 smashed Dhaka naga morich (handle with bravery)</li>
@@ -219,7 +224,7 @@ export function TimeLockedDropsSection({
                   )}
 
                   {drop.id === 'sky-lanterns' && (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                       <form onSubmit={handleLanternSubmit} className="space-y-2.5">
                         <input
                           type="text"
@@ -227,7 +232,7 @@ export function TimeLockedDropsSection({
                           onChange={(e) => setLanternName(e.target.value)}
                           placeholder={defaultName || 'Your name'}
                           maxLength={24}
-                          className="w-full rounded-xl border border-white/15 bg-night px-3 py-2 text-xs text-cream placeholder:text-cream/40 focus:border-gold focus:outline-none"
+                          className="w-full rounded-xl border border-white/15 bg-night px-3.5 py-2.5 text-xs text-cream placeholder:text-slateMuted/60 focus:border-gold focus:outline-none"
                         />
                         <textarea
                           value={lanternWish}
@@ -235,7 +240,7 @@ export function TimeLockedDropsSection({
                           placeholder="Write your 2027 Dhaka wish..."
                           rows={2}
                           maxLength={100}
-                          className="w-full resize-none rounded-xl border border-white/15 bg-night px-3 py-2 text-xs text-cream placeholder:text-cream/40 focus:border-gold focus:outline-none"
+                          className="w-full resize-none rounded-xl border border-white/15 bg-night px-3.5 py-2.5 text-xs text-cream placeholder:text-slateMuted/60 focus:border-gold focus:outline-none"
                         />
                         {lanternError && (
                           <p className="text-[11px] font-semibold text-ember">{lanternError}</p>
@@ -243,21 +248,21 @@ export function TimeLockedDropsSection({
                         <button
                           type="submit"
                           disabled={sendingLantern}
-                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gold px-4 py-2 text-xs font-extrabold uppercase text-[#140E02] transition hover:brightness-105 disabled:opacity-60"
+                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gold px-4 py-2.5 text-xs font-extrabold uppercase text-[#140E02] transition hover:brightness-105 disabled:opacity-60"
                         >
                           <Send className="h-3.5 w-3.5" />
                           {sendingLantern ? 'Launching...' : 'Release 2027 Fanush'}
                         </button>
                       </form>
 
-                      <div className="max-h-36 space-y-2 overflow-y-auto rounded-xl border border-white/10 bg-night/75 p-2.5 guest-scroll">
+                      <div className="guest-scroll max-h-40 space-y-2 overflow-y-auto rounded-xl border border-white/10 bg-night/75 p-3">
                         {lanterns.map((l) => (
                           <div
                             key={l.id}
-                            className="rounded-lg border border-gold/25 bg-gold/10 px-2.5 py-2 text-xs"
+                            className="rounded-lg border border-gold/25 bg-gold/10 px-3 py-2 text-xs"
                           >
                             <div className="font-bold text-gold-light">🏮 {l.name}</div>
-                            <p className="mt-0.5 text-cream/85">{l.wish}</p>
+                            <p className="mt-0.5 font-bangla text-cream/85">{l.wish}</p>
                           </div>
                         ))}
                       </div>
@@ -265,12 +270,12 @@ export function TimeLockedDropsSection({
                   )}
 
                   {drop.id === 'legend-seal' && (
-                    <div className="flex flex-col items-center justify-center rounded-xl border border-gold/40 bg-gold/10 p-4 text-center">
+                    <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-gold/40 bg-gold/10 p-5 text-center">
                       <Award className="h-8 w-8 text-gold" />
-                      <div className="mt-1 font-display text-xl font-extrabold uppercase text-gold-light">
+                      <div className="mt-1.5 font-display text-2xl font-black uppercase text-gold-light">
                         Verified 2027 Survivor
                       </div>
-                      <p className="mt-0.5 font-bangla text-xs text-cream/80">
+                      <p className="mt-1 font-bangla text-xs text-cream/85">
                         রাত ১২:১০ পর্যন্ত জেগে থাকার অফিসিয়াল স্বীকৃতি!
                       </p>
                     </div>
@@ -280,7 +285,7 @@ export function TimeLockedDropsSection({
                     <button
                       type="button"
                       onClick={onOpenDinnerReceipt}
-                      className="btn-3d-ember mt-auto inline-flex items-center justify-center gap-2 rounded-xl bg-ember px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-[#180A04]"
+                      className="btn-3d-ember mt-auto inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-extrabold uppercase tracking-wide"
                     >
                       <ReceiptText className="h-4 w-4" />
                       Open Official ৳0 Feast Receipt

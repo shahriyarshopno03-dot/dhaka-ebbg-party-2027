@@ -1,7 +1,14 @@
 import { promises as fs } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import type { GuestEntry, LanternWish, PartyRole, PassTier } from './types';
-import { PARTY_ROLES } from './types';
+import type {
+  GuestEntry,
+  LanternWish,
+  PartyRole,
+  PassTier,
+  ReactionCounts,
+  ReactionKey,
+} from './types';
+import { DEFAULT_REACTIONS, PARTY_ROLES } from './types';
 import {
   INITIAL_STANDARD_TOTAL,
   INITIAL_VIP_TOTAL,
@@ -14,11 +21,13 @@ interface PersistedState {
   vipCount: number;
   standardCount: number;
   lanterns: LanternWish[];
+  reactions: ReactionCounts;
 }
 
 const LOCAL_FILE = '/tmp/dhaka-ebbg-2027-state.json';
 const KV_KEY = 'dhaka-ebbg-2027:state:v1';
 const VALID_ROLES = new Set<string>(PARTY_ROLES.map((r) => r.id));
+const VALID_REACTIONS = new Set<ReactionKey>(['fire', 'chicken', 'boom', 'vibe', 'drinks']);
 
 let memoryCache: PersistedState | null = null;
 
@@ -28,6 +37,7 @@ function defaultState(): PersistedState {
     vipCount: INITIAL_VIP_TOTAL,
     standardCount: INITIAL_STANDARD_TOTAL,
     lanterns: SEED_LANTERNS.map((l) => ({ ...l })),
+    reactions: { ...DEFAULT_REACTIONS },
   };
 }
 
@@ -50,6 +60,20 @@ function formatStandardCode(num: number): string {
   return `EBBQ-${String(num).padStart(4, '0')}`;
 }
 
+function normalizeState(parsed: Partial<PersistedState>): PersistedState {
+  const fallback = defaultState();
+  return {
+    guests: Array.isArray(parsed.guests) ? parsed.guests : fallback.guests,
+    vipCount: typeof parsed.vipCount === 'number' ? parsed.vipCount : fallback.vipCount,
+    standardCount:
+      typeof parsed.standardCount === 'number' ? parsed.standardCount : fallback.standardCount,
+    lanterns: Array.isArray(parsed.lanterns) ? parsed.lanterns : fallback.lanterns,
+    reactions: parsed.reactions
+      ? { ...DEFAULT_REACTIONS, ...parsed.reactions }
+      : { ...DEFAULT_REACTIONS },
+  };
+}
+
 async function readState(): Promise<PersistedState> {
   const kv = getKvConfig();
   if (kv) {
@@ -61,11 +85,9 @@ async function readState(): Promise<PersistedState> {
       if (res.ok) {
         const data = (await res.json()) as { result?: string | null };
         if (data.result) {
-          const parsed = JSON.parse(data.result) as PersistedState;
-          if (Array.isArray(parsed.guests)) {
-            memoryCache = parsed;
-            return parsed;
-          }
+          const normalized = normalizeState(JSON.parse(data.result) as Partial<PersistedState>);
+          memoryCache = normalized;
+          return normalized;
         }
       }
     } catch {
@@ -77,11 +99,9 @@ async function readState(): Promise<PersistedState> {
 
   try {
     const raw = await fs.readFile(LOCAL_FILE, 'utf8');
-    const parsed = JSON.parse(raw) as PersistedState;
-    if (Array.isArray(parsed.guests)) {
-      memoryCache = parsed;
-      return parsed;
-    }
+    const normalized = normalizeState(JSON.parse(raw) as Partial<PersistedState>);
+    memoryCache = normalized;
+    return normalized;
   } catch {
     // Seed fresh state on first run
   }
@@ -232,4 +252,20 @@ export async function addLantern(name: string, wish: string) {
   state.lanterns = [lantern, ...state.lanterns].slice(0, 30);
   await writeState(state);
   return { lantern, lanterns: state.lanterns.slice(0, 24) };
+}
+
+export async function getReactions(): Promise<ReactionCounts> {
+  const state = await readState();
+  return { ...state.reactions };
+}
+
+export async function incrementReaction(key: string): Promise<ReactionCounts> {
+  if (!VALID_REACTIONS.has(key as ReactionKey)) {
+    throw new Error('Invalid reaction key.');
+  }
+  const typedKey = key as ReactionKey;
+  const state = await readState();
+  state.reactions[typedKey] = (state.reactions[typedKey] || 0) + 1;
+  await writeState(state);
+  return { ...state.reactions };
 }

@@ -2,18 +2,19 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Flame } from 'lucide-react';
-import type {
-  GuestEntry,
-  GuestsResponse,
-  LanternWish,
-  PartyRole,
-  PlateConfig,
-} from '@/lib/types';
 import {
-  GRILL_START_MS,
-  MIDNIGHT_2027_MS,
-  parseDemoOffsetMs,
-} from '@/lib/dhaka-time';
+  DEFAULT_REACTIONS,
+  type DjMood,
+  type FortuneResult,
+  type GuestEntry,
+  type GuestsResponse,
+  type LanternWish,
+  type PartyRole,
+  type PlateConfig,
+  type ReactionCounts,
+  type ReactionKey,
+} from '@/lib/types';
+import { GRILL_START_MS, MIDNIGHT_2027_MS, parseDemoOffsetMs } from '@/lib/dhaka-time';
 import {
   INITIAL_STANDARD_TOTAL,
   INITIAL_VIP_TOTAL,
@@ -23,7 +24,9 @@ import {
 import { audioEngine } from '@/lib/audio-engine';
 import { FireworksSkyCanvas, type FireworksSkyHandle } from './FireworksSkyCanvas';
 import { Navbar } from './Navbar';
+import { InviteWelcomeBanner } from './InviteWelcomeBanner';
 import { HeroSection } from './HeroSection';
+import { RooftopVibeStrip } from './RooftopVibeStrip';
 import { InteractiveGrillSection } from './InteractiveGrillSection';
 import { TimeLockedDropsSection } from './TimeLockedDropsSection';
 import { PassStationSection } from './PassStationSection';
@@ -53,7 +56,8 @@ export function PartyApp() {
 
   const [demoOffsetMs, setDemoOffsetMs] = useState(0);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [inviteUrl, setInviteUrl] = useState('https://dhaka-ebbg-2027.vercel.app');
+  const [inviteUrl, setInviteUrl] = useState('https://dhaka-ebbg-party-2027.vercel.app');
+  const [inviterName, setInviterName] = useState('');
 
   const [guests, setGuests] = useState<GuestEntry[]>(SEED_GUESTS);
   const [totalCount, setTotalCount] = useState(INITIAL_VIP_TOTAL + INITIAL_STANDARD_TOTAL);
@@ -62,15 +66,21 @@ export function PartyApp() {
   const [nextStandardCode, setNextStandardCode] = useState('EBBQ-0109');
 
   const [lanterns, setLanterns] = useState<LanternWish[]>(SEED_LANTERNS);
+  const [reactions, setReactions] = useState<ReactionCounts>(DEFAULT_REACTIONS);
   const [savedStdPass, setSavedStdPass] = useState<GuestEntry | null>(null);
   const [savedVipPass, setSavedVipPass] = useState<GuestEntry | null>(null);
   const [modalTarget, setModalTarget] = useState<PassModalTarget | null>(null);
 
-  const [musicOn, setMusicOn] = useState(false);
-  const [sizzleOn, setSizzleOn] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [djMood, setDjMood] = useState<DjMood>('lofi');
   const [showActive, setShowActive] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
 
-  // Hydrate URL, optional demo clock offset, localStorage, and live API
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg((curr) => (curr === msg ? '' : curr)), 2400);
+  };
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setInviteUrl(window.location.origin);
@@ -78,6 +88,12 @@ export function PartyApp() {
       const offset = parseDemoOffsetMs(params.get('demoTime'));
       setDemoOffsetMs(offset);
       setNowMs(Date.now() + offset);
+
+      const rawInviter = params.get('invitedBy');
+      if (rawInviter) {
+        const clean = rawInviter.trim().replace(/\s+/g, ' ').slice(0, 32);
+        if (clean) setInviterName(clean);
+      }
 
       try {
         const sPass = localStorage.getItem(LS_STD_PASS);
@@ -100,7 +116,7 @@ export function PartyApp() {
 
       try {
         const res = await fetch('/api/guests', { cache: 'no-store' });
-        if (res.ok) {
+        if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
           const data = (await res.json()) as GuestsResponse;
           setGuests(mergeGuests(data.guests, localExtras));
           setTotalCount(data.totalCount);
@@ -109,28 +125,33 @@ export function PartyApp() {
           setNextStandardCode(data.nextStandardCode);
         }
       } catch {
-        if (localExtras.length) {
-          setGuests((prev) => mergeGuests(prev, localExtras));
-        }
+        if (localExtras.length) setGuests((prev) => mergeGuests(prev, localExtras));
       }
 
       try {
         const lRes = await fetch('/api/lanterns', { cache: 'no-store' });
-        if (lRes.ok) {
+        if (lRes.ok && (lRes.headers.get('content-type') || '').includes('application/json')) {
           const lData = (await lRes.json()) as { lanterns?: LanternWish[] };
-          if (Array.isArray(lData.lanterns) && lData.lanterns.length) {
-            setLanterns(lData.lanterns);
-          }
+          if (Array.isArray(lData.lanterns) && lData.lanterns.length) setLanterns(lData.lanterns);
         }
       } catch {
-        // keep seeded lanterns
+        // keep seeded
+      }
+
+      try {
+        const rRes = await fetch('/api/reactions', { cache: 'no-store' });
+        if (rRes.ok && (rRes.headers.get('content-type') || '').includes('application/json')) {
+          const rData = (await rRes.json()) as { reactions?: ReactionCounts };
+          if (rData.reactions) setReactions({ ...DEFAULT_REACTIONS, ...rData.reactions });
+        }
+      } catch {
+        // keep defaults
       }
     };
 
     void loadAll();
   }, []);
 
-  // 1-second authoritative Dhaka tick + automatic midnight blast
   useEffect(() => {
     const id = window.setInterval(() => {
       const current = Date.now() + demoOffsetMs;
@@ -194,15 +215,13 @@ export function PartyApp() {
       }
     } catch (err) {
       if (err instanceof Error && err.message.startsWith('Please ')) throw err;
-      // Seamless localStorage fallback when API is unreachable/blocked
     }
 
     if (!created) {
       const nextNum = parseInt(nextStandardCode.replace(/\D/g, ''), 10) || totalCount - vipCount + 1;
-      const passCode = `EBBQ-${String(nextNum).padStart(4, '0')}`;
       created = {
         id: `local-std-${Date.now()}`,
-        passCode,
+        passCode: `EBBQ-${String(nextNum).padStart(4, '0')}`,
         tier: 'standard',
         name: input.name,
         location: input.location,
@@ -263,15 +282,13 @@ export function PartyApp() {
       }
     } catch (err) {
       if (err instanceof Error && err.message.startsWith('Please ')) throw err;
-      // Seamless localStorage fallback when API is unreachable/blocked
     }
 
     if (!created) {
       const nextNum = parseInt(nextVipCode.replace(/\D/g, ''), 10) || vipCount + 1;
-      const passCode = `AIUB-VIP-${String(nextNum).padStart(4, '0')}`;
       created = {
         id: `local-vip-${Date.now()}`,
-        passCode,
+        passCode: `AIUB-VIP-${String(nextNum).padStart(4, '0')}`,
         tier: 'aiub-vip',
         name: input.name,
         department: input.department || undefined,
@@ -296,16 +313,28 @@ export function PartyApp() {
   };
 
   const handleCheer = (guestId: string) => {
-    setGuests((prev) =>
-      prev.map((g) => (g.id === guestId ? { ...g, cheers: g.cheers + 1 } : g))
-    );
+    setGuests((prev) => prev.map((g) => (g.id === guestId ? { ...g, cheers: g.cheers + 1 } : g)));
     void fetch('/api/guests', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: guestId }),
-    }).catch(() => {
-      // optimistic local update remains intact
-    });
+    }).catch(() => {});
+  };
+
+  const handleReact = (key: ReactionKey) => {
+    setReactions((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }));
+    void fetch('/api/reactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key }),
+    })
+      .then(async (res) => {
+        if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+          const data = (await res.json()) as { reactions?: ReactionCounts };
+          if (data.reactions) setReactions({ ...DEFAULT_REACTIONS, ...data.reactions });
+        }
+      })
+      .catch(() => {});
   };
 
   const handleAddLantern = async (name: string, wish: string): Promise<boolean> => {
@@ -325,7 +354,7 @@ export function PartyApp() {
         }
       }
     } catch {
-      // fall through to local lantern release
+      // fallback below
     }
     const localLantern: LanternWish = {
       id: `local-lantern-${Date.now()}`,
@@ -339,26 +368,45 @@ export function PartyApp() {
     return true;
   };
 
+  const defaultUserName = savedVipPass?.name || savedStdPass?.name || '';
+
   const handleShare = async (): Promise<boolean> => {
-    const shareText = `Join the Dhaka E-BBQ Party 2027! Fan the embers, launch fireworks, unlock 31st Night surprises & claim your Standard or AIUB VIP Pass: ${inviteUrl}`;
+    const shareTarget = defaultUserName
+      ? `${inviteUrl.replace(/\/$/, '')}/?invitedBy=${encodeURIComponent(defaultUserName)}`
+      : inviteUrl;
+    const shareText = `Join Dhaka E-BBQ Party 2027! Live grill, midnight fireworks, DJ moods & free Standard / AIUB VIP passes: ${shareTarget}`;
     try {
       if (navigator.share) {
         await navigator.share({
           title: 'Dhaka E-BBQ Party 2027',
           text: shareText,
-          url: inviteUrl,
+          url: shareTarget,
         });
+        showToast(defaultUserName ? 'Personalized invite shared!' : 'Invite link shared!');
         return true;
       }
     } catch {
       // fall through
     }
     try {
-      await navigator.clipboard.writeText(inviteUrl);
+      await navigator.clipboard.writeText(shareTarget);
+      showToast(defaultUserName ? `Copied invite (?invitedBy=${defaultUserName})` : 'Invite link copied!');
       return true;
     } catch {
       return false;
     }
+  };
+
+  const handleToggleAudio = () => {
+    const next = audioEngine.togglePlay();
+    setAudioPlaying(next.playing);
+    setDjMood(next.mood);
+  };
+
+  const handleChangeMood = (mood: DjMood) => {
+    const next = audioEngine.setMood(mood);
+    setAudioPlaying(next.playing);
+    setDjMood(next.mood);
   };
 
   const handleOpenPlate = (plate: PlateConfig, name: string) => {
@@ -366,18 +414,24 @@ export function PartyApp() {
     setModalTarget({ kind: 'plate', plate, guestName: name });
   };
 
-  const defaultUserName = savedVipPass?.name || savedStdPass?.name || '';
+  const handleOpenFortune = (fortune: FortuneResult, name: string) => {
+    audioEngine.playPassStamp();
+    setModalTarget({ kind: 'fortune', fortune, guestName: name });
+  };
 
   return (
     <div className="relative min-h-screen bg-night text-cream">
       <FireworksSkyCanvas ref={skyRef} onShowChange={setShowActive} />
 
       <Navbar
-        musicOn={musicOn}
-        sizzleOn={sizzleOn}
-        onToggleMusic={() => setMusicOn(audioEngine.toggleMusic())}
-        onToggleSizzle={() => setSizzleOn(audioEngine.toggleSizzle(0.55))}
+        audioPlaying={audioPlaying}
+        onToggleAudio={handleToggleAudio}
         onShare={handleShare}
+      />
+
+      <InviteWelcomeBanner
+        inviterName={inviterName}
+        onDismiss={() => setInviterName('')}
       />
 
       <main>
@@ -390,6 +444,15 @@ export function PartyApp() {
           onStopFireworksShow={() => skyRef.current?.stopShow()}
         />
 
+        <RooftopVibeStrip
+          audioPlaying={audioPlaying}
+          djMood={djMood}
+          reactions={reactions}
+          onToggleAudio={handleToggleAudio}
+          onChangeMood={handleChangeMood}
+          onReact={handleReact}
+        />
+
         <InteractiveGrillSection
           nowMs={nowMs}
           onHeatChange={(ratio) => audioEngine.setHeatLevel(ratio)}
@@ -399,6 +462,7 @@ export function PartyApp() {
           nextVipCode={nextVipCode}
           nextStandardCode={nextStandardCode}
           entryClosed={nowMs >= GRILL_START_MS}
+          inviterName={inviterName}
           savedStandardPass={savedStdPass}
           savedVipPass={savedVipPass}
           onClaimStandard={handleClaimStandard}
@@ -437,23 +501,38 @@ export function PartyApp() {
         <FunExtrasSection
           defaultName={defaultUserName}
           onGeneratePlateCard={handleOpenPlate}
+          onGenerateFortuneCard={handleOpenFortune}
         />
       </main>
 
-      <footer className="border-t border-white/10 bg-[#060913] px-4 py-8 text-center">
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-2">
-          <div className="inline-flex items-center gap-2 font-display text-2xl font-extrabold uppercase tracking-wide text-cream">
+      {/* Ultra-minimal agency footer */}
+      <footer className="mt-8 border-t border-white/[0.08] bg-[#080B17]">
+        <div className="mx-auto flex max-w-[1220px] flex-col items-center justify-between gap-3 px-4 py-7 text-center sm:flex-row sm:px-6 sm:text-left">
+          <div className="flex items-center gap-2 font-display text-2xl font-black uppercase italic text-cream">
             <Flame className="h-5 w-5 text-ember" />
-            Dhaka E-BBQ Party 2027
+            DHAKA <span className="text-ember">E-BBQ</span>
           </div>
-          <p className="text-xs text-cream/65">
-            31 Dec 2026 – 1 Jan 2027 • Dhaka Time (UTC+6) • Standard &amp; Exclusive AIUB VIP Rooftop Access
+          <p className="text-xs font-medium text-slateMuted">
+            31 Dec 2026 – 1 Jan 2027 • Dhaka, Bangladesh (UTC+6)
           </p>
-          <p className="font-bangla text-xs text-gold-light/75">
-            হ্যাপি নিউ ইয়ার ২০২৭ — সবাই ভালো থেকো, আনন্দে থেকো! ✨
-          </p>
+          <button
+            type="button"
+            onClick={() => void handleShare()}
+            className="text-xs font-bold text-gold transition hover:text-gold-light"
+          >
+            Invite friends ↗
+          </button>
         </div>
       </footer>
+
+      {toastMsg && (
+        <div
+          role="status"
+          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#FFDE93] px-4 py-2 text-xs font-extrabold text-[#161004] shadow-2xl"
+        >
+          {toastMsg}
+        </div>
+      )}
 
       <PassModal
         target={modalTarget}

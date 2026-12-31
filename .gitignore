@@ -22,3 +22,5 @@ upload/
 .bun/
 .config/
 .gcloudignore
+shahriyarshopno03-dot/
+next-env.d.ts

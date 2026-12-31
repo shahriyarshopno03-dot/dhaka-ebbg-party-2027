@@ -23,6 +23,22 @@ export type TimeDropId =
   | 'legend-seal'
   | 'dinner-receipt';
 
+export type ReactionKey = 'fire' | 'chicken' | 'boom' | 'vibe' | 'drinks';
+
+export type ReactionCounts = Record<ReactionKey, number>;
+
+export type DjMood = 'lofi' | 'sizzle' | 'party';
+
+export interface FortuneResult {
+  id: string;
+  title: string;
+  banglaQuote: string;
+  englishNote: string;
+  luckScore: number;
+  luckyCombo: string;
+  powerRole: string;
+}
+
 export interface GuestEntry {
   id: string;
   passCode: string;
@@ -70,6 +86,22 @@ export const PARTY_ROLES: { id: PartyRole; tag: string; emoji: string }[] = [
   { id: 'Batash Dibo', tag: 'Hat-pakha hero', emoji: '🌀' },
   { id: 'Only Here to Eat', tag: 'Plate first, talk later', emoji: '🍗' },
   { id: 'Rooftop DJ', tag: 'Controls the vibe', emoji: '🎧' },
-  { id: 'Chanda Baki', tag: 'BKash tomorrow bro', emoji: '💸' },
-  { id: 'Vibe Coordinator', tag: 'Selfies & fairy lights', emoji: '✨' },
+  { id: 'Chanda Baki', tag: 'bKash tomorrow bro', emoji: '💸' },
+  { id: 'Vibe Coordinator', tag: 'Selfies & lights', emoji: '✨' },
 ];
+
+export const REACTION_META: { key: ReactionKey; emoji: string; label: string }[] = [
+  { key: 'fire', emoji: '🔥', label: 'Fire' },
+  { key: 'chicken', emoji: '🍗', label: 'Chicken' },
+  { key: 'boom', emoji: '🎆', label: 'Boom' },
+  { key: 'vibe', emoji: '🎸', label: 'Vibe' },
+  { key: 'drinks', emoji: '🧊', label: 'Drinks' },
+];
+
+export const DEFAULT_REACTIONS: ReactionCounts = {
+  fire: 142,
+  chicken: 98,
+  boom: 116,
+  vibe: 84,
+  drinks: 67,
+};

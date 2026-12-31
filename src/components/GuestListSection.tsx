@@ -23,6 +23,20 @@ export function GuestListSection({
   const [search, setSearch] = useState('');
   const [cheeredIds, setCheeredIds] = useState<Record<string, boolean>>({});
 
+  // Live Top Squads Roll Call (tallies check-ins dynamically)
+  const topSquads = useMemo(() => {
+    const counts = new Map<string, number>();
+    guests.forEach((g) => {
+      if (g.tier === 'aiub-vip') return;
+      const area = g.location.split(',')[0].trim();
+      if (!area) return;
+      counts.set(area, (counts.get(area) || 0) + 1);
+    });
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+  }, [guests]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return guests.filter((g) => {
@@ -45,35 +59,67 @@ export function GuestListSection({
   };
 
   return (
-    <section id="guests" className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
-      <div className="rounded-3xl border border-white/10 bg-charcoal/90 p-5 shadow-2xl sm:p-8">
+    <section id="guests" className="mx-auto max-w-[1220px] px-4 py-8 sm:px-6 sm:py-12">
+      <div className="studio-card p-5 sm:p-8">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Users className="h-6 w-6 text-ember" />
-              <h2 className="font-display text-3xl font-extrabold uppercase tracking-wide text-cream sm:text-4xl">
-                Live Guest List &amp; Shoutouts
+            <div className="flex items-center gap-2.5">
+              <Users className="h-5 w-5 text-ember" />
+              <h2 className="text-2xl font-extrabold tracking-tight text-cream sm:text-[1.85rem]">
+                Guest List &amp; Shoutouts
               </h2>
             </div>
-            <p className="mt-1 text-sm text-cream/75">
-              Friends from Dhaka, across Bangladesh &amp; verified AIUB VIP guests joining tonight.
+            <p className="mt-1 text-sm text-slateMuted">
+              Live check-ins from Dhaka, across Bangladesh &amp; verified AIUB VIP guests.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-night px-3.5 py-1.5 text-xs font-bold text-cream ring-1 ring-white/15">
+            <span className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-night px-3.5 py-1.5 text-xs font-bold text-cream">
               <Users className="h-3.5 w-3.5 text-ember" />
               {totalCount} joined
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-foil/45 bg-gold-foil/15 px-3.5 py-1.5 text-xs font-bold text-gold-light">
+            <span className="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-gold-foil/40 bg-gold-foil/12 px-3.5 py-1.5 text-xs font-bold text-gold-light">
               <Crown className="h-3.5 w-3.5 text-gold" />
               {vipCount} AIUB VIP
             </span>
           </div>
         </div>
 
+        {/* Live Squad Roll Call strip */}
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-y border-white/[0.08] py-3">
+          <span className="mr-1 text-[10px] font-extrabold uppercase tracking-widest text-slateMuted">
+            Top Squads:
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setFilter('vip');
+              setSearch('');
+            }}
+            className="inline-flex items-center gap-1 rounded-full border border-gold-foil/35 bg-gold-foil/10 px-2.5 py-1 text-[11px] font-bold text-gold-light transition hover:bg-gold-foil/20"
+          >
+            <Crown className="h-3 w-3 text-gold" />
+            AIUB VIP ({vipCount})
+          </button>
+          {topSquads.map(([area, count]) => (
+            <button
+              key={area}
+              type="button"
+              onClick={() => {
+                setFilter('all');
+                setSearch(area);
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-night px-2.5 py-1 text-[11px] font-semibold text-cream/80 transition hover:border-ember/50"
+            >
+              <span>{area}</span>
+              <span className="font-mono text-gold">{count}</span>
+            </button>
+          ))}
+        </div>
+
         {/* Filter & Search bar */}
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
@@ -90,8 +136,8 @@ export function GuestListSection({
                   filter === tab.id
                     ? tab.id === 'vip'
                       ? 'bg-gold text-[#140E02]'
-                      : 'bg-ember text-[#180A04]'
-                    : 'border border-white/15 bg-night text-cream/80 hover:border-white/35'
+                      : 'bg-ember text-[#160B04]'
+                    : 'border border-white/12 bg-night text-slateMuted hover:text-cream'
                 }`}
               >
                 {tab.label}
@@ -100,22 +146,22 @@ export function GuestListSection({
           </div>
 
           <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-cream/45" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slateMuted/60" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name, area, dept, role..."
-              className="w-full rounded-xl border border-white/15 bg-night py-2 pl-9 pr-3 text-xs text-cream placeholder:text-cream/40 focus:border-gold focus:outline-none"
+              className="w-full rounded-xl border border-white/12 bg-night py-2 pl-9 pr-3 text-xs text-cream placeholder:text-slateMuted/60 focus:border-gold focus:outline-none"
             />
           </div>
         </div>
 
         {/* Guest Cards Grid */}
-        <div className="guest-scroll mt-5 grid max-h-[480px] grid-cols-1 gap-3 overflow-y-auto pr-1 md:grid-cols-2">
+        <div className="guest-scroll mt-5 grid max-h-[460px] grid-cols-1 gap-3 overflow-y-auto pr-1 md:grid-cols-2">
           {filtered.length === 0 ? (
-            <div className="col-span-full rounded-2xl border border-dashed border-white/15 bg-night/60 p-8 text-center text-sm text-cream/65">
-              No guests match your filter yet. Try clearing the search!
+            <div className="col-span-full rounded-2xl border border-dashed border-white/15 bg-night/60 p-8 text-center text-sm text-slateMuted">
+              No guests match your search. Try clearing the filter!
             </div>
           ) : (
             filtered.map((guest) => {
@@ -126,25 +172,25 @@ export function GuestListSection({
                   key={guest.id}
                   className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
                     isVip
-                      ? 'border-gold-foil/45 bg-gradient-to-br from-[#12100B] to-[#0E1322]'
-                      : 'border-white/10 bg-night/80'
+                      ? 'border-gold-foil/35 bg-gradient-to-br from-[#161410] to-[#0E1322]'
+                      : 'border-white/[0.08] bg-night/80'
                   }`}
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2.5">
                       <div className="flex min-w-0 items-center gap-3">
                         <span
-                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-display text-xl font-extrabold ${
+                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-display text-xl font-black ${
                             isVip
                               ? 'bg-gradient-to-br from-gold-light to-gold-foil text-[#140E02]'
-                              : 'bg-ember/20 text-ember ring-1 ring-ember/40'
+                              : 'bg-ember/18 text-ember ring-1 ring-ember/35'
                           }`}
                         >
                           {initials}
                         </span>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <h3 className="truncate text-sm font-extrabold text-cream">
+                            <h3 className="truncate text-sm font-bold text-cream">
                               {guest.name}
                             </h3>
                             {isVip && (
@@ -154,7 +200,7 @@ export function GuestListSection({
                               </span>
                             )}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-cream/65">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slateMuted">
                             <span className="inline-flex items-center gap-1">
                               <MapPin className="h-3 w-3 text-ember" />
                               {guest.location}
@@ -168,30 +214,30 @@ export function GuestListSection({
                         </div>
                       </div>
 
-                      <span className="shrink-0 font-mono text-[10px] font-bold text-cream/55">
+                      <span className="shrink-0 font-mono text-[10px] font-bold text-slateMuted/75">
                         {guest.passCode}
                       </span>
                     </div>
 
                     {guest.shoutout && (
-                      <p className="mt-3 flex items-start gap-2 rounded-xl bg-white/[0.04] px-3 py-2 font-bangla text-xs leading-relaxed text-cream/85">
-                        <MessageSquareQuote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold/75" />
+                      <p className="mt-3 flex items-start gap-2 rounded-xl bg-white/[0.035] px-3 py-2 font-bangla text-xs leading-relaxed text-cream/90">
+                        <MessageSquareQuote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold/70" />
                         <span>{guest.shoutout}</span>
                       </p>
                     )}
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between gap-2 pt-1">
-                    <span className="rounded-full bg-white/[0.07] px-2.5 py-0.5 text-[11px] font-bold text-gold-light">
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-gold-light">
                       {guest.role}
                     </span>
                     <button
                       type="button"
                       onClick={() => handleCheerClick(guest.id)}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                      className={`tabular-nums inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition active:scale-90 ${
                         cheeredIds[guest.id]
                           ? 'border-ember bg-ember/25 text-orange-100'
-                          : 'border-white/15 bg-charcoal text-cream/85 hover:border-ember'
+                          : 'border-white/12 bg-charcoal text-cream/85 hover:border-ember'
                       }`}
                     >
                       <Flame className="h-3 w-3 text-ember" />

@@ -3,20 +3,19 @@
 import { useState } from 'react';
 import {
   ChefHat,
-  Flame,
   Wind,
   RotateCw,
   Brush,
   Clock,
-  PartyPopper,
-  Drumstick,
-  Utensils,
-  X,
   BookOpen,
+  X,
+  Lock,
+  ArrowDown,
 } from 'lucide-react';
 import {
   BBQ_PROCESS_STAGES,
   SCHEDULE_MILESTONES,
+  formatDhakaClock,
   getActiveStage,
 } from '@/lib/dhaka-time';
 import { audioEngine } from '@/lib/audio-engine';
@@ -33,8 +32,8 @@ interface FloatingFeedback {
 
 export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGrillSectionProps) {
   const activeStage = getActiveStage(nowMs);
-  const [heat, setHeat] = useState(215); // Celsius
-  const [glaze, setGlaze] = useState(28); // %
+  const [heat, setHeat] = useState(215);
+  const [glaze, setGlaze] = useState(28);
   const [flips, setFlips] = useState(0);
   const [isFlipping, setIsFlipping] = useState(false);
   const [sparkBurst, setSparkBurst] = useState(0);
@@ -44,10 +43,10 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
 
   const pushFeedback = (text: string) => {
     const id = Date.now() + Math.random();
-    setFeedbacks((prev) => [...prev.slice(-3), { id, text }]);
+    setFeedbacks((prev) => [...prev.slice(-2), { id, text }]);
     setTimeout(() => {
       setFeedbacks((prev) => prev.filter((item) => item.id !== id));
-    }, 1200);
+    }, 1500);
   };
 
   const handleFan = () => {
@@ -64,7 +63,7 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
     setIsFlipping(true);
     setSmokeBurst((c) => c + 1);
     audioEngine.playFlipSizzle();
-    pushFeedback('Tssshhh! Perfect Flip 🍗');
+    pushFeedback('উল্টানো হলো! Tsssh 🍗');
     setTimeout(() => setIsFlipping(false), 450);
   };
 
@@ -73,96 +72,76 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
     setSmokeBurst((c) => c + 1);
     setSparkBurst((c) => c + 1);
     audioEngine.playGlazeBrush();
-    pushFeedback('Naga-Butter Glaze +16% 🌶️');
+    pushFeedback('নাগা গ্লেজ! +16% 🌶️');
   };
 
   const heatPercent = Math.max(12, Math.min(100, ((heat - 140) / 200) * 100));
 
-  const renderMilestoneIcon = (id: string) => {
-    switch (id) {
-      case 'grilling':
-        return <Flame className="h-4 w-4 text-ember" />;
-      case 'glazing':
-        return <Brush className="h-4 w-4 text-amber-400" />;
-      case 'fireworks':
-        return <PartyPopper className="h-4 w-4 text-gold" />;
-      case 'plating':
-        return <Drumstick className="h-4 w-4 text-orange-300" />;
-      case 'served':
-        return <Utensils className="h-4 w-4 text-emerald-400" />;
-      default:
-        return <ChefHat className="h-4 w-4 text-gold-light" />;
-    }
-  };
-
   return (
-    <section id="grill" className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
-      <div className="rounded-3xl border border-white/10 bg-charcoal/90 p-5 shadow-2xl sm:p-8">
-        {/* Header row */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <section id="grill" className="mx-auto max-w-[1220px] px-4 py-8 sm:px-6 sm:py-10">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Left: Refined Live Kitchen Bento Card */}
+        <div className="studio-card flex flex-col justify-between p-5 sm:p-7 lg:col-span-7">
           <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <ChefHat className="h-6 w-6 text-ember" />
-              <h2 className="font-display text-3xl font-extrabold uppercase tracking-wide text-cream sm:text-4xl">
-                Interactive Rooftop Grill
-              </h2>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-ember/20 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-ember ring-1 ring-ember/40">
-                <span className="h-1.5 w-1.5 rounded-full bg-ember" />
-                Live
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <ChefHat className="h-5 w-5 text-ember" />
+                <h2 className="text-2xl font-extrabold tracking-tight text-cream sm:text-[1.7rem]">
+                  Live Kitchen
+                </h2>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-ember/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-ember ring-1 ring-ember/35">
+                  <span className="h-1.5 w-1.5 rounded-full bg-ember" />
+                  Live
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowProcessModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-night/80 px-3.5 py-1.5 text-xs font-bold text-cream/90 transition hover:border-gold/50 hover:text-gold-light"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-gold" />
+                4-Stage Process
+              </button>
             </div>
-            <p className="mt-1 text-sm text-cream/75">
-              Synced to Dhaka Time • Fan the charcoal, flip the chicken &amp; brush spicy glaze.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowProcessModal(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-gold/40 bg-gold/10 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gold-light transition hover:bg-gold/20"
-          >
-            <BookOpen className="h-4 w-4 text-gold" />
-            View 4-Stage BBQ Process
-          </button>
-        </div>
 
-        {/* Main Grill Stage Grid */}
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Interactive Grill Visual */}
-          <div className="relative lg:col-span-7">
+            {/* Interactive Grill Visual */}
             <div
-              className={`relative overflow-hidden rounded-2xl border border-white/15 bg-night shadow-xl ${
+              className={`relative mt-5 overflow-hidden rounded-2xl border border-white/10 bg-night ${
                 isFlipping ? 'animate-shake-flip' : ''
               }`}
             >
               <img
                 src={activeStage.image}
                 alt={activeStage.title}
-                className="aspect-[4/3] w-full object-cover transition-transform duration-700 sm:aspect-[16/10]"
-                style={{ filter: `brightness(${0.96 + (heatPercent / 100) * 0.18}) saturate(${1 + glaze / 400})` }}
+                className="aspect-[16/10] w-full object-cover transition-transform duration-700"
+                style={{
+                  filter: `brightness(${0.95 + (heatPercent / 100) * 0.2}) saturate(${1 + glaze / 400})`,
+                }}
               />
 
-              {/* Warm ember underglow reacting to heat */}
+              {/* Heat-reactive ember glow */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 transition-opacity duration-300"
                 style={{
                   background:
-                    'linear-gradient(to top, rgba(255,90,28,0.52), rgba(255,140,40,0.12), transparent)',
-                  opacity: 0.25 + (heatPercent / 100) * 0.65,
+                    'linear-gradient(to top, rgba(255,90,28,0.52), rgba(255,140,40,0.1), transparent)',
+                  opacity: 0.24 + (heatPercent / 100) * 0.62,
                 }}
               />
 
               {/* Spark bursts */}
               {sparkBurst > 0 && (
-                <div key={`spark-${sparkBurst}`} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-                  {[12, 26, 40, 54, 68, 82].map((left, idx) => (
+                <div
+                  key={`spark-${sparkBurst}`}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 overflow-hidden"
+                >
+                  {[14, 28, 42, 56, 70, 84].map((left, idx) => (
                     <span
                       key={left}
                       className="animate-spark-rise absolute bottom-10 h-2 w-2 rounded-full bg-gold-light shadow-[0_0_10px_3px_rgba(255,120,40,0.9)]"
-                      style={{
-                        left: `${left}%`,
-                        animationDelay: `${idx * 0.05}s`,
-                      }}
+                      style={{ left: `${left}%`, animationDelay: `${idx * 0.05}s` }}
                     />
                   ))}
                 </div>
@@ -170,175 +149,205 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
 
               {/* Smoke plumes */}
               {smokeBurst > 0 && (
-                <div key={`smoke-${smokeBurst}`} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-                  {[22, 48, 72].map((left, idx) => (
+                <div
+                  key={`smoke-${smokeBurst}`}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 overflow-hidden"
+                >
+                  {[24, 50, 74].map((left, idx) => (
                     <span
                       key={left}
-                      className="animate-smoke-drift absolute bottom-14 h-20 w-20 rounded-full bg-cream/25 blur-xl"
-                      style={{
-                        left: `${left}%`,
-                        animationDelay: `${idx * 0.08}s`,
-                      }}
+                      className="animate-smoke-drift absolute bottom-12 h-20 w-20 rounded-full bg-cream/25 blur-xl"
+                      style={{ left: `${left}%`, animationDelay: `${idx * 0.08}s` }}
                     />
                   ))}
                 </div>
               )}
 
-              {/* Floating action feedback pills */}
-              <div className="pointer-events-none absolute inset-x-4 top-4 flex flex-col items-end gap-1.5">
+              {/* Bug Fix #1: Crisp bundled Bangla font toast — ZERO tofu boxes */}
+              <div className="pointer-events-none absolute inset-x-4 top-4 flex flex-col items-end gap-2">
                 {feedbacks.map((fb) => (
                   <span
                     key={fb.id}
-                    className="rounded-full bg-[#090E1D]/90 px-3 py-1 font-bangla text-xs font-bold text-gold-light shadow-lg ring-1 ring-gold/45"
+                    className="rounded-full border border-gold/45 bg-[#0A0E1C]/92 px-3.5 py-1.5 font-bangla text-xs font-bold text-gold-light shadow-xl backdrop-blur-md"
                   >
                     {fb.text}
                   </span>
                 ))}
               </div>
 
-              {/* Active Stage Caption Overlay */}
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#090E1D] via-[#090E1D]/80 to-transparent p-4 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-widest text-gold">
-                      Now Playing • {activeStage.timeLabel}
-                    </span>
-                    <h3 className="font-display text-2xl font-extrabold uppercase tracking-wide text-cream sm:text-3xl">
-                      {activeStage.title}
-                    </h3>
-                  </div>
-                  <span className="rounded-full bg-night/90 px-3 py-1 font-bangla text-xs font-semibold text-cream/90 ring-1 ring-white/15">
-                    {activeStage.banglaLabel}
+              {/* Clean bottom stage caption */}
+              <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 bg-gradient-to-t from-[#0A0E1C] via-[#0A0E1C]/75 to-transparent p-4">
+                <div>
+                  <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-gold">
+                    {activeStage.timeLabel}
                   </span>
+                  <h3 className="text-lg font-extrabold text-cream sm:text-xl">
+                    {activeStage.title}
+                  </h3>
                 </div>
+                <span className="rounded-full bg-[#0A0E1C]/85 px-3 py-1 font-bangla text-xs font-semibold text-cream/90 ring-1 ring-white/15">
+                  {activeStage.banglaLabel}
+                </span>
               </div>
             </div>
-          </div>
 
-          {/* Interactive Controls & Meters */}
-          <div className="flex flex-col justify-between gap-5 lg:col-span-5">
-            <div className="space-y-4">
-              <p className="text-sm leading-relaxed text-cream/80">{activeStage.description}</p>
-
-              {/* Charcoal Heat Meter */}
-              <div className="rounded-2xl border border-white/10 bg-elevated/80 p-4">
-                <div className="mb-2 flex items-center justify-between text-xs font-bold uppercase tracking-wider">
-                  <span className="text-cream/75">Charcoal Heat</span>
-                  <span className="font-mono text-base text-ember">{heat}°C</span>
+            {/* Clean inline meters (less boxed clutter!) */}
+            <div className="mt-5 grid grid-cols-3 gap-4 border-b border-white/[0.08] pb-4">
+              <div>
+                <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slateMuted">
+                  <span>Heat</span>
+                  <span className="tabular-nums font-mono text-ember">{heat}°C</span>
                 </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-night">
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-night">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-gold via-ember to-red-500 transition-all duration-300"
+                    className="h-full rounded-full bg-gradient-to-r from-gold to-ember transition-all duration-300"
                     style={{ width: `${heatPercent}%` }}
                   />
                 </div>
+              </div>
 
-                <div className="mb-2 mt-4 flex items-center justify-between text-xs font-bold uppercase tracking-wider">
-                  <span className="text-cream/75">Spicy Glaze Coat</span>
-                  <span className="font-mono text-base text-gold">{glaze}%</span>
+              <div>
+                <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slateMuted">
+                  <span>Glaze</span>
+                  <span className="tabular-nums font-mono text-gold">{glaze}%</span>
                 </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-night">
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-night">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-amber-500 to-gold-light transition-all duration-300"
                     style={{ width: `${glaze}%` }}
                   />
                 </div>
+              </div>
 
-                <div className="mt-3 flex items-center justify-between text-xs font-semibold text-cream/70">
-                  <span>Chicken Flips</span>
-                  <span className="font-mono text-cream">{flips} flips</span>
-                </div>
+              <div className="flex flex-col items-end justify-center">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slateMuted">
+                  Flips
+                </span>
+                <span className="tabular-nums font-mono text-sm font-bold text-cream">
+                  {flips}
+                </span>
               </div>
             </div>
+          </div>
 
-            {/* 3 Tactile Action Buttons */}
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-1">
-              <button
-                type="button"
-                onClick={handleFan}
-                className="flex items-center justify-between rounded-xl border border-ember/45 bg-ember/15 px-4 py-3 text-left font-bold text-cream transition hover:bg-ember/25 active:scale-[0.98]"
-              >
-                <span className="flex items-center gap-2.5 text-sm">
-                  <Wind className="h-4 w-4 text-ember" />
-                  <span>
-                    Fan Embers{' '}
-                    <span className="font-bangla text-xs font-semibold text-gold-light">
-                      (বাতাস দাও)
-                    </span>
-                  </span>
+          {/* 3 Tactile Grill Action Buttons */}
+          <div className="mt-4 grid grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={handleFan}
+              className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-white/12 bg-elevated/80 px-2 py-3 text-center transition hover:border-ember/60 hover:bg-ember/15 active:scale-95 sm:flex-row sm:gap-2"
+            >
+              <Wind className="h-4 w-4 text-ember" />
+              <span className="text-xs font-bold text-cream">
+                Fan coals{' '}
+                <span className="hidden font-bangla text-[11px] text-gold-light md:inline">
+                  (বাতাস দাও)
                 </span>
-                <span className="font-mono text-xs text-ember">+18°C</span>
-              </button>
+              </span>
+            </button>
 
-              <button
-                type="button"
-                onClick={handleFlip}
-                className="flex items-center justify-between rounded-xl border border-gold/45 bg-gold/10 px-4 py-3 text-left font-bold text-cream transition hover:bg-gold/20 active:scale-[0.98]"
-              >
-                <span className="flex items-center gap-2.5 text-sm">
-                  <RotateCw className="h-4 w-4 text-gold" />
-                  <span>Flip Chicken</span>
-                </span>
-                <span className="font-mono text-xs text-gold">Sizzle</span>
-              </button>
+            <button
+              type="button"
+              onClick={handleFlip}
+              className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-white/12 bg-elevated/80 px-2 py-3 text-center transition hover:border-gold/60 hover:bg-gold/10 active:scale-95 sm:flex-row sm:gap-2"
+            >
+              <RotateCw className="h-4 w-4 text-gold" />
+              <span className="text-xs font-bold text-cream">Flip chicken</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={handleGlaze}
-                className="flex items-center justify-between rounded-xl border border-amber-400/45 bg-amber-500/15 px-4 py-3 text-left font-bold text-cream transition hover:bg-amber-500/25 active:scale-[0.98]"
-              >
-                <span className="flex items-center gap-2.5 text-sm">
-                  <Brush className="h-4 w-4 text-amber-300" />
-                  <span>Brush Spicy Glaze</span>
-                </span>
-                <span className="font-mono text-xs text-amber-300">+16%</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleGlaze}
+              className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-white/12 bg-elevated/80 px-2 py-3 text-center transition hover:border-amber-400/60 hover:bg-amber-500/15 active:scale-95 sm:flex-row sm:gap-2"
+            >
+              <Brush className="h-4 w-4 text-amber-300" />
+              <span className="text-xs font-bold text-cream">Brush glaze</span>
+            </button>
           </div>
         </div>
 
-        {/* 6-Milestone Dhaka Time Schedule Strip */}
-        <div className="mt-8 border-t border-white/10 pt-6">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 font-display text-2xl font-extrabold uppercase tracking-wide text-cream">
-              <Clock className="h-5 w-5 text-gold" />
-              31st Night Schedule
-            </h3>
-            <span className="text-xs font-semibold text-cream/65">
-              31 Dec 2026 – 1 Jan 2027 • Dhaka Time (UTC+6)
-            </span>
-          </div>
+        {/* Right: Sleek Vertical Party Schedule Timeline */}
+        <div
+          id="schedule"
+          className="studio-card flex flex-col justify-between p-5 sm:p-7 lg:col-span-5"
+        >
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <Clock className="h-5 w-5 text-ember" />
+                <h2 className="text-2xl font-extrabold tracking-tight text-cream sm:text-[1.7rem]">
+                  Party Schedule
+                </h2>
+              </div>
+              <span className="tabular-nums rounded-full border border-gold/30 bg-gold/10 px-3 py-1 font-mono text-[11px] font-bold text-gold">
+                {formatDhakaClock(nowMs).split(',')[1]?.trim() || 'UTC+6'}
+              </span>
+            </div>
+            <p className="mt-1 text-xs font-medium text-slateMuted">
+              31 Dec 2026 – 1 Jan 2027 • Dhaka time (UTC+6)
+            </p>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {SCHEDULE_MILESTONES.map((step) => {
-              const isCurrent = step.id === activeStage.id;
-              return (
-                <div
-                  key={step.id}
-                  className={`rounded-2xl border p-3.5 transition ${
-                    isCurrent
-                      ? 'border-ember bg-ember/15 shadow-[0_0_24px_rgba(255,100,40,0.18)]'
-                      : 'border-white/10 bg-night/70'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    {renderMilestoneIcon(step.id)}
+            {/* Vertical connected timeline */}
+            <ol className="relative mt-6 space-y-5 pl-6">
+              <span
+                aria-hidden="true"
+                className="absolute bottom-2 left-[7px] top-2 w-px bg-white/12"
+              />
+              {SCHEDULE_MILESTONES.map((step) => {
+                const isCurrent = step.id === activeStage.id;
+                return (
+                  <li key={step.id} className="relative flex items-baseline justify-between gap-3">
+                    <span
+                      aria-hidden="true"
+                      className={`absolute -left-[22px] top-1.5 h-3 w-3 rounded-full border-2 ${
+                        isCurrent
+                          ? 'border-ember bg-ember shadow-[0_0_14px_3px_rgba(255,105,45,0.65)]'
+                          : 'border-white/25 bg-charcoal'
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <span
+                        className={`block font-mono text-xs font-bold ${
+                          isCurrent ? 'text-ember' : 'text-gold/85'
+                        }`}
+                      >
+                        {step.timeLabel}
+                      </span>
+                      <span
+                        className={`block text-sm font-semibold ${
+                          isCurrent ? 'text-cream' : 'text-cream/80'
+                        }`}
+                      >
+                        {step.title}
+                      </span>
+                    </div>
                     {isCurrent && (
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-ember">
-                        Active
+                      <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-widest text-ember">
+                        NOW
                       </span>
                     )}
-                  </div>
-                  <div className="mt-2 font-mono text-xs font-bold text-gold">
-                    {step.timeLabel}
-                  </div>
-                  <div className="mt-1 text-xs font-bold leading-snug text-cream">
-                    {step.title}
-                  </div>
-                </div>
-              );
-            })}
+                  </li>
+                );
+              })}
+            </ol>
           </div>
+
+          <a
+            href="#drops"
+            className="mt-7 flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-night/80 px-4 py-3.5 transition hover:border-gold/40"
+          >
+            <div className="flex items-center gap-3">
+              <Lock className="h-4 w-4 shrink-0 text-gold" />
+              <div>
+                <div className="text-xs font-bold text-cream">First surprise drops at 11 PM</div>
+                <div className="text-[11px] text-slateMuted">
+                  5 sealed experiences auto-unlock on Dhaka time.
+                </div>
+              </div>
+            </div>
+            <ArrowDown className="h-4 w-4 shrink-0 text-gold" />
+          </a>
         </div>
       </div>
 
@@ -358,10 +367,12 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
           >
             <div className="mb-5 flex items-center justify-between">
               <div>
-                <h3 className="font-display text-3xl font-extrabold uppercase tracking-wide text-cream">
+                <h3 className="font-display text-3xl font-black uppercase tracking-wide text-cream">
                   The 4-Stage BBQ Process
                 </h3>
-                <p className="text-xs text-cream/70">Dhaka rooftop craft from spice bath to paratha.</p>
+                <p className="text-xs text-slateMuted">
+                  Dhaka rooftop craft from spice bath to golden paratha.
+                </p>
               </div>
               <button
                 type="button"
@@ -392,7 +403,7 @@ export function InteractiveGrillSection({ nowMs, onHeatChange }: InteractiveGril
                     <h4 className="mt-1 font-display text-2xl font-extrabold uppercase text-cream">
                       {stage.title}
                     </h4>
-                    <p className="mt-1 text-sm text-cream/75">{stage.subtitle}</p>
+                    <p className="mt-1 text-sm text-slateMuted">{stage.subtitle}</p>
                   </div>
                 </div>
               ))}
