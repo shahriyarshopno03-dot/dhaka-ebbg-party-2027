@@ -22,6 +22,7 @@ import {
   type GuestEntry,
   type GuestsResponse,
   type LanternWish,
+  type LetterCardData,
   type PartyRole,
   type PartyRoomId,
   type PassTier,
@@ -75,6 +76,7 @@ import { ClaimPassModal } from './ClaimPassModal';
 import { PassModal, type PassModalTarget } from './PassModal';
 import { GiftUnwrapModal } from './GiftUnwrapModal';
 import { GuestListSection } from './GuestListSection';
+import { MidnightRitualsSection } from './MidnightRitualsSection';
 import { FunExtrasSection } from './FunExtrasSection';
 
 function mergeGuests(primary: GuestEntry[], localExtras: GuestEntry[]): GuestEntry[] {
@@ -1280,7 +1282,7 @@ export function PartyApp() {
           <div className="no-scrollbar mx-auto flex max-w-[1260px] items-center gap-2 overflow-x-auto px-3.5 sm:justify-center sm:px-6">
             {(
               [
-                { id: 'rooftop', label: '🔥 Rooftop', sub: 'Guests & Drops' },
+                { id: 'rooftop', label: '🔥 Rooftop', sub: 'Wishes & Guests' },
                 {
                   id: 'call-chat',
                   label: '🎙️ Call & Chat',
@@ -1332,8 +1334,21 @@ export function PartyApp() {
           </div>
         </div>
 
-        {/* ROOM 1: ROOFTOP (Guests, Interactive Grill, 5 Time-Locked Drops + 12 AM Magic Door TV, AIUB VIP Passes) */}
+        {/* ROOM 1: ROOFTOP (2026 Burn Ritual, Letter & Wish List Cards, Public Wish Board, Guests, Grill, Drops, AIUB VIP Passes) */}
         <div className={activeRoom === 'rooftop' ? 'block' : 'hidden'}>
+          <MidnightRitualsSection
+            wishes={wishes}
+            defaultName={defaultUserName}
+            isVip={lockedPass?.tier === 'aiub-vip'}
+            inviteHost={inviteUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '')}
+            onAddWish={handleAddWish}
+            onLikeWish={handleLikeWish}
+            onOpenWishCard={(letter: LetterCardData) =>
+              setModalTarget({ kind: 'letter', letter })
+            }
+            onToast={showToast}
+          />
+
           <GuestListSection
             guests={guests}
             totalCount={totalCount}

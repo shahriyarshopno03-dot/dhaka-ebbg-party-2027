@@ -916,6 +916,85 @@ class RooftopAudioEngine {
       // ignore
     }
   }
+  public playBurnRitual() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume();
+    try {
+      const now = ctx.currentTime;
+      const dur = 1.15;
+      const sampleRate = ctx.sampleRate;
+      const len = Math.floor(sampleRate * dur);
+      const buf = ctx.createBuffer(1, len, sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+
+      // Sweeping fire whoosh through bandpass filter (340Hz -> 1650Hz)
+      const noise = ctx.createBufferSource();
+      noise.buffer = buf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.setValueAtTime(1.8, now);
+      filter.frequency.setValueAtTime(340, now);
+      filter.frequency.exponentialRampToValueAtTime(1650, now + 0.72);
+      filter.frequency.exponentialRampToValueAtTime(520, now + dur);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.22, now + 0.25);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start(now);
+      noise.stop(now + dur + 0.04);
+
+      // 4 subtle high-pass ember crackle pops
+      [0.18, 0.39, 0.62, 0.85].forEach((offset, idx) => {
+        const popLen = Math.floor(sampleRate * 0.045);
+        const popBuf = ctx.createBuffer(1, popLen, sampleRate);
+        const pd = popBuf.getChannelData(0);
+        for (let i = 0; i < popLen; i++) {
+          pd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / popLen, 2.2);
+        }
+        const popSrc = ctx.createBufferSource();
+        popSrc.buffer = popBuf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(2200 + idx * 450, now + offset);
+        const pg = ctx.createGain();
+        pg.gain.setValueAtTime(0.14, now + offset);
+        pg.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.045);
+        popSrc.connect(hp);
+        hp.connect(pg);
+        pg.connect(ctx.destination);
+        popSrc.start(now + offset);
+      });
+
+      // Soft warm ascending relief chime (C5 -> E5) as the smoke clears
+      [
+        { freq: 523.25, t: 0.96, d: 0.48, v: 0.09 },
+        { freq: 659.25, t: 1.12, d: 0.62, v: 0.1 },
+      ].forEach(({ freq, t, d, v }) => {
+        const osc = ctx.createOscillator();
+        const og = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + t);
+        og.gain.setValueAtTime(0.001, now + t);
+        og.gain.linearRampToValueAtTime(v, now + t + 0.04);
+        og.gain.exponentialRampToValueAtTime(0.0001, now + t + d);
+        osc.connect(og);
+        og.connect(ctx.destination);
+        osc.start(now + t);
+        osc.stop(now + t + d + 0.04);
+      });
+    } catch {
+      // ignore audio error
+    }
+  }
 }
 
 export const audioEngine = new RooftopAudioEngine();

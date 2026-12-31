@@ -3,6 +3,8 @@ import type {
   FortuneResult,
   GiftTreatData,
   GuestEntry,
+  LetterCardData,
+  LetterCardTheme,
   PassFormat,
   PlateConfig,
   SelfieFrameConfig,
@@ -1598,6 +1600,474 @@ export async function renderSelfieFramePng(
   ctx.fillText(inviteHost, W / 2, cardY + cardH - 28);
 
   ctx.restore();
+  return canvas.toDataURL('image/png', 1.0);
+}
+
+interface LetterThemePalette {
+  outerStops: [string, string, string];
+  frameA: string;
+  frameB: string;
+  sheetStops: [string, string];
+  sheetBorder: string;
+  ruledLine: string;
+  eyebrow: string;
+  title: string;
+  ink: string;
+  signature: string;
+  sealA: string;
+  sealB: string;
+  sealText: string;
+  badgeBg: string;
+  badgeInk: string;
+  footer: string;
+  bokeh: string;
+}
+
+const LETTER_THEME_PALETTES: Record<LetterCardTheme, LetterThemePalette> = {
+  'royal-ivory': {
+    outerStops: ['#070D21', '#101A3B', '#090E22'],
+    frameA: '#E7B85A',
+    frameB: '#FCEAB0',
+    sheetStops: ['#FFF4D6', '#FCE8B6'],
+    sheetBorder: 'rgba(162, 66, 20, 0.22)',
+    ruledLine: 'rgba(162, 66, 20, 0.09)',
+    eyebrow: '#F5C467',
+    title: '#FFF2D6',
+    ink: '#1B1610',
+    signature: '#A24214',
+    sealA: '#FCEAB0',
+    sealB: '#C98E2B',
+    sealText: '#1A1002',
+    badgeBg: '#A24214',
+    badgeInk: '#FFF6DE',
+    footer: '#F4C971',
+    bokeh: 'rgba(255, 212, 128, 0.14)',
+  },
+  'midnight-gold': {
+    outerStops: ['#07060A', '#1A1308', '#09070B'],
+    frameA: '#FCEAB0',
+    frameB: '#D4A24C',
+    sheetStops: ['#16120B', '#1E180D'],
+    sheetBorder: 'rgba(248, 213, 126, 0.34)',
+    ruledLine: 'rgba(255, 215, 128, 0.08)',
+    eyebrow: '#F8D57E',
+    title: '#FFF5DC',
+    ink: '#FFF3D4',
+    signature: '#F8D57E',
+    sealA: '#FFF1BD',
+    sealB: '#C8922E',
+    sealText: '#140E02',
+    badgeBg: '#E8BA4C',
+    badgeInk: '#140E02',
+    footer: '#F8D57E',
+    bokeh: 'rgba(252, 234, 176, 0.16)',
+  },
+  'dhaka-ember': {
+    outerStops: ['#180C1E', '#2C151A', '#160D0B'],
+    frameA: '#FF7A38',
+    frameB: '#FFCA62',
+    sheetStops: ['#FFF1DE', '#FDE3C2'],
+    sheetBorder: 'rgba(194, 65, 12, 0.22)',
+    ruledLine: 'rgba(194, 65, 12, 0.08)',
+    eyebrow: '#FFAE66',
+    title: '#FFF0DC',
+    ink: '#24140D',
+    signature: '#C2410C',
+    sealA: '#FFCA62',
+    sealB: '#EA580C',
+    sealText: '#FFF2D7',
+    badgeBg: '#C2410C',
+    badgeInk: '#FFF2D7',
+    footer: '#FFBE70',
+    bokeh: 'rgba(255, 122, 56, 0.16)',
+  },
+  'rose-moonlight': {
+    outerStops: ['#130C24', '#281438', '#140C22'],
+    frameA: '#F9A8D4',
+    frameB: '#FDE68A',
+    sheetStops: ['#FFF5F8', '#FCE7F3'],
+    sheetBorder: 'rgba(190, 24, 93, 0.22)',
+    ruledLine: 'rgba(190, 24, 93, 0.08)',
+    eyebrow: '#FBCFE8',
+    title: '#FFF5F8',
+    ink: '#26112B',
+    signature: '#BE185D',
+    sealA: '#FDE68A',
+    sealB: '#DB2777',
+    sealText: '#FFF5F8',
+    badgeBg: '#BE185D',
+    badgeInk: '#FFF5F8',
+    footer: '#F9A8D4',
+    bokeh: 'rgba(249, 168, 212, 0.16)',
+  },
+};
+
+function wrapMultilineText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number
+): string[] {
+  const paragraphs = text.replace(/\r\n/g, '\n').split('\n');
+  const lines: string[] = [];
+
+  for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
+    const para = paragraphs[pIdx].trim();
+    if (!para) {
+      if (lines.length > 0 && lines.length < maxLines - 1) {
+        lines.push('');
+      }
+      continue;
+    }
+
+    const words = para.split(/\s+/).filter(Boolean);
+    let current = '';
+
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+        continue;
+      }
+
+      if (current) {
+        lines.push(current);
+        current = '';
+        if (lines.length >= maxLines) return lines;
+      }
+
+      if (ctx.measureText(word).width <= maxWidth) {
+        current = word;
+      } else {
+        // Safely split extra-long unbroken tokens so nothing overflows the sheet
+        let chunk = '';
+        for (const ch of Array.from(word)) {
+          const test = chunk + ch;
+          if (ctx.measureText(test).width > maxWidth && chunk) {
+            lines.push(chunk);
+            chunk = ch;
+            if (lines.length >= maxLines) return lines;
+          } else {
+            chunk = test;
+          }
+        }
+        current = chunk;
+      }
+    }
+
+    if (current) {
+      lines.push(current);
+      if (lines.length >= maxLines) return lines;
+    }
+  }
+
+  return lines.slice(0, maxLines);
+}
+
+export async function renderWishLetterCardPng(
+  data: LetterCardData,
+  inviteHost: string
+): Promise<string> {
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // proceed with loaded fonts
+    }
+  }
+
+  const W = 1080;
+  const H = 1350;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+
+  const pal = LETTER_THEME_PALETTES[data.theme] || LETTER_THEME_PALETTES['royal-ivory'];
+
+  // Outer night gradient backdrop
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, pal.outerStops[0]);
+  bg.addColorStop(0.52, pal.outerStops[1]);
+  bg.addColorStop(1, pal.outerStops[2]);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle ambient starry / fairy-light bokeh dots in the outer border zone
+  const bokehCoords = [
+    [95, 118, 2.5], [220, 62, 1.8], [410, 48, 2.1], [690, 56, 2.8], [940, 82, 2.2],
+    [1018, 178, 2.0], [52, 340, 1.8], [1036, 460, 2.5], [46, 780, 2.4], [1032, 920, 1.9],
+    [120, 1295, 2.0], [540, 1308, 2.6], [965, 1290, 2.1], [860, 132, 1.6], [305, 1288, 1.7],
+  ];
+  ctx.save();
+  for (const [bx, by, br] of bokehCoords) {
+    const rad = ctx.createRadialGradient(bx, by, 0, bx, by, br * 6);
+    rad.addColorStop(0, pal.bokeh);
+    rad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rad;
+    ctx.beginPath();
+    ctx.arc(bx, by, br * 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = pal.frameB;
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.arc(bx, by, br, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+
+  // Outer double gold/accent frame
+  const frameGrad = ctx.createLinearGradient(28, 28, W - 28, H - 28);
+  frameGrad.addColorStop(0, pal.frameA);
+  frameGrad.addColorStop(0.5, pal.frameB);
+  frameGrad.addColorStop(1, pal.frameA);
+
+  ctx.strokeStyle = frameGrad;
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(28, 28, W - 56, H - 56);
+
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(38, 38, W - 76, H - 76);
+  ctx.restore();
+
+  // Ornamental L-shaped corner brackets
+  ctx.save();
+  ctx.strokeStyle = pal.frameB;
+  ctx.lineWidth = 4;
+  const cLen = 32;
+  const cPad = 28;
+  ctx.beginPath();
+  ctx.moveTo(cPad, cPad + cLen);
+  ctx.lineTo(cPad, cPad);
+  ctx.lineTo(cPad + cLen, cPad);
+  ctx.moveTo(W - cPad - cLen, cPad);
+  ctx.lineTo(W - cPad, cPad);
+  ctx.lineTo(W - cPad, cPad + cLen);
+  ctx.moveTo(cPad, H - cPad - cLen);
+  ctx.lineTo(cPad, H - cPad);
+  ctx.lineTo(cPad + cLen, H - cPad);
+  ctx.moveTo(W - cPad - cLen, H - cPad);
+  ctx.lineTo(W - cPad, H - cPad);
+  ctx.lineTo(W - cPad, H - cPad - cLen);
+  ctx.stroke();
+  ctx.restore();
+
+  // Top Header Eyebrow + Date Pill
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = pal.eyebrow;
+  ctx.font = `800 22px ${BODY_FONT}`;
+  const eyebrow =
+    data.mode === 'wishlist'
+      ? 'DHAKA E-BBQ 2027  /  MY 2027 WISH LIST'
+      : 'DHAKA E-BBQ 2027  /  A LETTER TO MYSELF';
+  ctx.fillText(eyebrow, 72, 96);
+
+  const dateText = (data.dateLabel || '31 DEC 2026 • DHAKA').toUpperCase();
+  ctx.font = `700 17px ${MONO_FONT}`;
+  const dateW = ctx.measureText(dateText).width + 32;
+  ctx.save();
+  drawRoundedRect(ctx, W - 72 - dateW, 66, dateW, 38, 19);
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fill();
+  ctx.strokeStyle = pal.frameA;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = pal.frameB;
+  ctx.font = `700 17px ${MONO_FONT}`;
+  ctx.fillText(dateText, W - 72 - 16, 91);
+
+  // Main Display Title
+  ctx.textAlign = 'left';
+  ctx.fillStyle = pal.title;
+  ctx.font = `900 72px ${DISPLAY_FONT}`;
+  const mainTitle = data.mode === 'wishlist' ? 'MY 2027 WISH LIST' : 'DEAR ME IN 2027,';
+  ctx.fillText(mainTitle, 72, 184);
+
+  // Inner Stationery Sheet
+  const sheetX = 68;
+  const sheetY = 232;
+  const sheetW = 944;
+  const sheetH = 972;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = 38;
+  ctx.shadowOffsetY = 18;
+  drawRoundedRect(ctx, sheetX, sheetY, sheetW, sheetH, 22);
+  const sheetGrad = ctx.createLinearGradient(sheetX, sheetY, sheetX, sheetY + sheetH);
+  sheetGrad.addColorStop(0, pal.sheetStops[0]);
+  sheetGrad.addColorStop(1, pal.sheetStops[1]);
+  ctx.fillStyle = sheetGrad;
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  drawRoundedRect(ctx, sheetX, sheetY, sheetW, sheetH, 22);
+  ctx.strokeStyle = pal.sheetBorder;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.clip();
+
+  // Faint horizontal notebook guide lines every 58px
+  ctx.strokeStyle = pal.ruledLine;
+  ctx.lineWidth = 1.5;
+  for (let ly = sheetY + 96; ly < sheetY + sheetH - 140; ly += 58) {
+    ctx.beginPath();
+    ctx.moveTo(sheetX + 46, ly);
+    ctx.lineTo(sheetX + sheetW - 46, ly);
+    ctx.stroke();
+  }
+
+  // Body content
+  const contentLeft = sheetX + 54;
+  const contentTop = sheetY + 86;
+  const maxBodyBottom = sheetY + sheetH - 175;
+
+  if (data.mode === 'wishlist') {
+    const cleanWishes = data.wishes.map((w) => w.trim()).filter(Boolean).slice(0, 5);
+    const displayWishes = cleanWishes.length ? cleanWishes : ['Make 2027 unforgettable!'];
+    const rowStep = displayWishes.length <= 3 ? 185 : displayWishes.length === 4 ? 156 : 132;
+    let curY = sheetY + (displayWishes.length <= 3 ? 112 : 90);
+
+    displayWishes.forEach((wishText, idx) => {
+      const badgeCx = sheetX + 80;
+      const badgeCy = curY + 12;
+
+      ctx.beginPath();
+      ctx.arc(badgeCx, badgeCy, 24, 0, Math.PI * 2);
+      ctx.fillStyle = pal.badgeBg;
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = pal.badgeInk;
+      ctx.font = `800 20px ${MONO_FONT}`;
+      ctx.fillText(String(idx + 1).padStart(2, '0'), badgeCx, badgeCy + 1);
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = pal.ink;
+      ctx.font = `600 30px ${BANGLA_FONT}`;
+      const wishLines = wrapMultilineText(ctx, wishText, sheetW - 188, 2);
+      wishLines.forEach((line, li) => {
+        const yPos = wishLines.length === 1 ? curY + 21 : curY + 4 + li * 40;
+        ctx.fillText(line, sheetX + 124, yPos);
+      });
+
+      if (idx < displayWishes.length - 1) {
+        ctx.save();
+        ctx.strokeStyle = pal.sheetBorder;
+        ctx.setLineDash([7, 7]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sheetX + 54, curY + rowStep - 56);
+        ctx.lineTo(sheetX + sheetW - 54, curY + rowStep - 56);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      curY += rowStep;
+    });
+  } else {
+    const cleanBody =
+      (data.body || '').trim() || 'Wishing myself peace, courage, and unforgettable memories in 2027.';
+    const len = cleanBody.length;
+    const fontSize = len <= 110 ? 40 : len <= 240 ? 34 : len <= 380 ? 30 : 27;
+    const lineHeight = Math.round(fontSize * 1.52);
+    const maxLines = Math.max(4, Math.floor((maxBodyBottom - contentTop) / lineHeight));
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = pal.ink;
+    ctx.font = `600 ${fontSize}px ${BANGLA_FONT}`;
+    const lines = wrapMultilineText(ctx, cleanBody, sheetW - 108, maxLines);
+
+    let y = contentTop + fontSize * 0.2;
+    for (const line of lines) {
+      if (y > maxBodyBottom) break;
+      if (line) {
+        ctx.fillText(line, contentLeft, y);
+      }
+      y += lineHeight;
+    }
+  }
+
+  // Bottom-left signature
+  const sigText = `— ${(data.signature || 'With love, me').trim().slice(0, 34)}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = pal.signature;
+  const sigSize = fitTextSize(ctx, sigText, sheetW - 260, 34, 22, '700', BANGLA_FONT);
+  ctx.font = `700 ${sigSize}px ${BANGLA_FONT}`;
+  ctx.fillText(sigText, sheetX + 54, sheetY + sheetH - (data.isVip ? 74 : 62));
+
+  if (data.isVip) {
+    ctx.fillStyle = pal.badgeBg;
+    ctx.font = `800 16px ${BODY_FONT}`;
+    ctx.fillText('★ AIUB VIP OFFICIAL EDITION', sheetX + 54, sheetY + sheetH - 36);
+  }
+
+  // Bottom-right embossed circular 2027 Wax Seal
+  const sealCx = sheetX + sheetW - 92;
+  const sealCy = sheetY + sheetH - 86;
+  const sealR = 52;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.28)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 6;
+  const sealGrad = ctx.createRadialGradient(sealCx - 16, sealCy - 18, 6, sealCx, sealCy, sealR);
+  sealGrad.addColorStop(0, pal.sealA);
+  sealGrad.addColorStop(1, pal.sealB);
+  ctx.beginPath();
+  ctx.arc(sealCx, sealCy, sealR, 0, Math.PI * 2);
+  ctx.fillStyle = sealGrad;
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = pal.sealText;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.arc(sealCx, sealCy, 42, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = pal.sealText;
+  ctx.font = `900 22px ${DISPLAY_FONT}`;
+  ctx.fillText('✦ 2027 ✦', sealCx, sealCy - 8);
+  ctx.font = `800 13px ${BODY_FONT}`;
+  ctx.fillText('SEALED', sealCx, sealCy + 16);
+
+  ctx.restore();
+
+  // Bottom Footer
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = pal.footer;
+  const safeHost = (inviteHost || 'dhaka-ebbg-party-2027.vercel.app').toUpperCase();
+  const footUrlSize = fitTextSize(ctx, safeHost, 640, 21, 15, '700', MONO_FONT);
+  ctx.font = `700 ${footUrlSize}px ${MONO_FONT}`;
+  ctx.fillText(safeHost, 72, 1278);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = pal.frameB;
+  ctx.font = `800 24px ${BODY_FONT}`;
+  ctx.fillText('2026  ✦  2027', W - 72, 1278);
+
   return canvas.toDataURL('image/png', 1.0);
 }
 

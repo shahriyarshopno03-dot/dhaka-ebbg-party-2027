@@ -215,6 +215,18 @@ export interface RooftopWish {
   createdAt: string;
 }
 
+export type LetterCardTheme = 'royal-ivory' | 'midnight-gold' | 'dhaka-ember' | 'rose-moonlight';
+
+export interface LetterCardData {
+  mode: 'letter' | 'wishlist';
+  theme: LetterCardTheme;
+  body: string;
+  wishes: string[];
+  signature: string;
+  dateLabel?: string;
+  isVip?: boolean;
+}
+
 export interface SongDedication {
   id: string;
   from: string;
